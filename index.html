@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wobbly Playground</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Start / Pause overlay -->
+      <div id="start-overlay" class="overlay">
+        <div class="start-card">
+          <div class="badge">SANDBOX DE FÍSICA 3D</div>
+          <h1>WOBBLY<br /><span>PLAYGROUND</span></h1>
+          <p class="subtitle">
+            Corra, cambaleie, agarre tudo com as duas mãos e faça bagunça pela ilha!
+          </p>
+
+          <div class="controls-preview">
+            <div class="ctrl-item"><kbd>W A S D</kbd><span>Andar / Correr (<kbd>Shift</kbd>)</span></div>
+            <div class="ctrl-item"><kbd>Espaço</kbd><span>Pular</span></div>
+            <div class="ctrl-item"><kbd>Botão Esq</kbd> / <kbd>Q</kbd><span>Mão Esquerda (Agarrar)</span></div>
+            <div class="ctrl-item"><kbd>Botão Dir</kbd> / <kbd>E</kbd><span>Mão Direita (Agarrar)</span></div>
+            <div class="ctrl-item"><kbd>Segurar F</kbd><span>Mirar e Arremessar</span></div>
+            <div class="ctrl-item"><kbd>V</kbd><span>Arremesso Fácil na Cesta 🏀</span></div>
+            <div class="ctrl-item"><kbd>R</kbd><span>Modo Ragdoll (Se jogar!)</span></div>
+            <div class="ctrl-item"><kbd>Tab</kbd><span>Personalizar &amp; Brinquedos</span></div>
+          </div>
+
+          <button id="play-btn" class="primary-btn">JOGAR AGORA</button>
+          <p class="hint-small">Pressione <kbd>ESC</kbd> a qualquer momento para liberar o mouse</p>
+        </div>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top-left: Status, Island Zone & Score -->
+        <div class="hud-top-left">
+          <div class="pill score-pill">
+            <span class="pill-icon">🏀</span>
+            <div>
+              <div class="pill-label">CESTAS</div>
+              <div id="hoop-score" class="pill-value">0</div>
+            </div>
+          </div>
+          <div class="pill zone-pill" id="zone-badge">
+            <span id="zone-icon">🏝️</span>
+            <span id="zone-name">Ilha da Praça</span>
+          </div>
+          <div class="pill ragdoll-pill" id="ragdoll-badge">
+            <span class="dot"></span>
+            <span id="ragdoll-status">EM PÉ</span>
+          </div>
+        </div>
+
+        <!-- Top-right: Quick buttons (clickable when cursor unlocked or via Tab) -->
+        <div class="hud-top-right">
+          <button id="btn-customize" class="hud-btn" title="Personalizar (Tab)">🎨 Estilo (Tab)</button>
+          <button id="btn-spawn" class="hud-btn" title="Gerar brinquedo (T)">🎁 +Brinquedo (T)</button>
+          <button id="btn-reset" class="hud-btn danger" title="Reiniciar objetos (Backspace)">🔄 Reset</button>
+        </div>
+
+        <!-- Center crosshair + throw power / basket lock indicator -->
+        <div id="crosshair">
+          <div class="crosshair-dot"></div>
+          <div id="power-bar-wrap" class="power-bar-wrap hidden">
+            <div id="power-bar-fill" class="power-bar-fill"></div>
+          </div>
+          <div id="hoop-lock-badge" class="hoop-lock-badge hidden">
+            🏀 NA MIRA DA CESTA! Aperte <kbd>F</kbd> ou <kbd>V</kbd>
+          </div>
+          <div id="grab-prompt" class="grab-prompt hidden">Segure Clique Esq/Dir ou Q/E para agarrar</div>
+        </div>
+
+        <!-- Bottom-center: Hand grab indicators -->
+        <div class="hud-bottom-center">
+          <div id="hand-left-ui" class="hand-badge">
+            <span class="hand-key">LMB / Q</span>
+            <span class="hand-title">🤚 Mão Esq</span>
+            <span class="hand-state">Livre</span>
+          </div>
+          <div class="throw-hint" id="throw-hint">
+            <kbd>Segure F</kbd> Força &nbsp;|&nbsp; <kbd>V</kbd> Cesta 🏀
+          </div>
+          <div id="hand-right-ui" class="hand-badge">
+            <span class="hand-key">RMB / E</span>
+            <span class="hand-title">Mão Dir 🤚</span>
+            <span class="hand-state">Livre</span>
+          </div>
+        </div>
+
+        <!-- Bottom-left: Compact controls reminder -->
+        <div class="hud-bottom-left">
+          <span><kbd>WASD</kbd> Mover</span>
+          <span><kbd>Shift</kbd> Correr</span>
+          <span><kbd>Espaço</kbd> Pular</span>
+          <span><kbd>R</kbd> Ragdoll</span>
+          <span><kbd>Segure F</kbd> Mirar/Jogar</span>
+          <span><kbd>V</kbd> Cesta Fácil</span>
+        </div>
+
+        <!-- Toast notifications -->
+        <div id="toast-container"></div>
+      </div>
+
+      <!-- Customization & Toy Spawner Drawer (toggled with Tab or button) -->
+      <div id="drawer" class="drawer hidden">
+        <div class="drawer-header">
+          <h2>Personalizar Wobbly</h2>
+          <button id="drawer-close" class="icon-btn">✕</button>
+        </div>
+
+        <div class="drawer-section">
+          <label>Cor do Personagem</label>
+          <div id="color-swatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="drawer-section">
+          <label>Chapéu</label>
+          <div id="hat-options" class="chip-grid"></div>
+        </div>
+
+        <div class="drawer-section">
+          <label>Gerar Objetos na Sua Frente</label>
+          <div id="spawn-options" class="chip-grid">
+            <button class="chip-btn" data-spawn="crate">📦 Caixa</button>
+            <button class="chip-btn" data-spawn="ball">🏐 Bola de Praia</button>
+            <button class="chip-btn" data-spawn="basketball">🏀 Basquete</button>
+            <button class="chip-btn" data-spawn="pizza">🍕 Caixa Pizza</button>
+            <button class="chip-btn" data-spawn="burger">🍔 Hambúrguer</button>
+            <button class="chip-btn" data-spawn="cake">🎂 Bolo</button>
+            <button class="chip-btn" data-spawn="soda">🥤 Milkshake</button>
+            <button class="chip-btn" data-spawn="duck">🦆 Pato Gigante</button>
+          </div>
+        </div>
+
+        <div class="drawer-footer">
+          <button id="drawer-resume" class="primary-btn small">Voltar ao Jogo</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
