@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { AudioManager } from './AudioManager';
 import { ThrowSolution, solveBasketVelocity } from './ThrowAimVisualizer';
-import { GrabbableProp, HatType } from './types';
+import { GrabbableProp, HatType, RideSeat } from './types';
 
 export const COLLISION_GROUP_WORLD = 0x0001;
 export const COLLISION_GROUP_PLAYER = 0x0002;
@@ -60,6 +60,11 @@ export class WobblyCharacter {
   public facingYaw = 0;
   public isGrounded = false;
   public isRagdolled = false;
+  public seatedOn: RideSeat | null = null;
+  private seatPos = new THREE.Vector3();
+  private seatQuat = new THREE.Quaternion();
+  private seatVel = new THREE.Vector3();
+  private sitTime = 0;
   private autoRecoverTimer = 0;
   private jumpCooldown = 0;
   private grabCooldown = 0;
@@ -400,6 +405,9 @@ export class WobblyCharacter {
   }
 
   public resetToSpawn(customPos?: THREE.Vector3): void {
+    if (this.seatedOn) {
+      this.standUp(false, false);
+    }
     const target = customPos ?? this.spawnPos;
     this.releaseHand(this.leftHand, false);
     this.releaseHand(this.rightHand, false);
@@ -427,6 +435,130 @@ export class WobblyCharacter {
       { x: target.x + 0.5, y: target.y, z: target.z },
       true
     );
+  }
+
+  public findBestSeatCandidate(
+    seats: RideSeat[],
+    lookDir: THREE.Vector3
+  ): RideSeat | null {
+    const origin = this.getPosition();
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpVel = new THREE.Vector3();
+
+    let best: RideSeat | null = null;
+    let bestScore = Infinity;
+
+    const heldStoolIds = new Set(
+      this.getHeldProps()
+        .filter((p) => p.kind === 'stool')
+        .map((p) => `stool-${p.id}`)
+    );
+
+    for (const seat of seats) {
+      if (heldStoolIds.has(seat.id)) continue;
+      if (seat.isAvailable && !seat.isAvailable()) continue;
+      seat.getPose(tmpPos, tmpQuat, tmpVel);
+
+      const maxDist = seat.maxInteractDist ?? 2.8;
+      const toSeat = tmpPos.clone().sub(origin);
+      const dist = toSeat.length();
+      if (dist > maxDist) continue;
+
+      const align = dist > 0.001 ? toSeat.normalize().dot(lookDir) : 1;
+      const score = dist - align * 0.7;
+      if (score < bestScore) {
+        bestScore = score;
+        best = seat;
+      }
+    }
+
+    return best;
+  }
+
+  public sitOn(seat: RideSeat): void {
+    if (this.seatedOn) {
+      this.standUp(false, false);
+    }
+    this.isRagdolled = false;
+    this.autoRecoverTimer = 0;
+    this.seatedOn = seat;
+    this.sitTime = 0;
+
+    seat.onEnter?.(this.facingYaw);
+
+    // Disable torso/head collision with world & props while seated so rides stay buttery smooth
+    const seatedGroups = makeCollisionGroups(COLLISION_GROUP_PLAYER, 0);
+    this.torsoCollider.setCollisionGroups(seatedGroups);
+    this.headCollider.setCollisionGroups(seatedGroups);
+
+    seat.getPose(this.seatPos, this.seatQuat, this.seatVel);
+    this.torsoBody.setTranslation(this.seatPos, true);
+    this.torsoBody.setRotation(this.seatQuat, true);
+    this.torsoBody.setLinvel(this.seatVel, true);
+    this.torsoBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+    const headTarget = new THREE.Vector3(0, 0.72, 0)
+      .applyQuaternion(this.seatQuat)
+      .add(this.seatPos);
+    this.headBody.setTranslation(headTarget, true);
+    this.headBody.setRotation(this.seatQuat, true);
+    this.headBody.setLinvel(this.seatVel, true);
+    this.headBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+    this.audio.playSit(true);
+  }
+
+  public standUp(jumpOff = false, intoRagdoll = false): void {
+    if (!this.seatedOn) return;
+    const seat = this.seatedOn;
+    seat.getPose(this.seatPos, this.seatQuat, this.seatVel);
+    seat.onExit?.();
+    this.seatedOn = null;
+
+    // Restore player collisions
+    const playerGroups = makeCollisionGroups(
+      COLLISION_GROUP_PLAYER,
+      COLLISION_GROUP_WORLD | COLLISION_GROUP_PROP
+    );
+    this.torsoCollider.setCollisionGroups(playerGroups);
+    this.headCollider.setCollisionGroups(playerGroups);
+
+    // Lift slightly above seat to avoid snagging on exit
+    const exitPos = this.seatPos.clone().add(new THREE.Vector3(0, 0.45, 0));
+    this.torsoBody.setTranslation(exitPos, true);
+    this.headBody.setTranslation(
+      { x: exitPos.x, y: exitPos.y + 0.72, z: exitPos.z },
+      true
+    );
+
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.seatQuat);
+    forward.y = 0;
+    if (forward.lengthSq() > 0.001) forward.normalize();
+
+    const boostUp = jumpOff ? (seat.dismountBoost ?? 7.8) : 2.6;
+    const boostFwd = jumpOff ? 2.8 : 0.8;
+    const exitVel = {
+      x: this.seatVel.x + forward.x * boostFwd,
+      y: Math.max(0, this.seatVel.y) + boostUp,
+      z: this.seatVel.z + forward.z * boostFwd
+    };
+    this.torsoBody.setLinvel(exitVel, true);
+    this.headBody.setLinvel(exitVel, true);
+    this.jumpCooldown = 0.28;
+    this.isGrounded = false;
+
+    if (intoRagdoll) {
+      this.isRagdolled = true;
+      this.autoRecoverTimer = 0;
+      this.releaseHand(this.leftHand, false);
+      this.releaseHand(this.rightHand, false);
+      this.audio.playRagdoll(true);
+    } else if (jumpOff) {
+      this.audio.playJump();
+    } else {
+      this.audio.playSit(false);
+    }
   }
 
   public findBestGrabCandidate(
@@ -529,7 +661,16 @@ export class WobblyCharacter {
     hand.grabbedProp = best;
     hand.grabJoint = joint;
     best.body.wakeUp();
-    this.audio.playGrab();
+    if (
+      best.kind === 'cockatiel' ||
+      best.kind === 'dog' ||
+      best.kind === 'cat' ||
+      best.kind === 'turtle'
+    ) {
+      this.audio.playPetSound(best.kind);
+    } else {
+      this.audio.playGrab();
+    }
   }
 
   public releaseHand(hand: HandGrabState, playSound = true): void {
@@ -692,14 +833,95 @@ export class WobblyCharacter {
     this.rightHand.body.resetForces(true);
     this.rightHand.body.resetTorques(true);
 
-    // Respawn on the nearest island if somehow fell into the ocean!
+    // Respawn on the nearest island if somehow fell into the deep ocean!
     const pos = this.torsoBody.translation();
-    if (pos.y < -6) {
-      if (pos.x > 34) {
+    if (pos.y < -8.5) {
+      if (pos.x > 452) {
+        this.resetToSpawn(new THREE.Vector3(466.5, 1.8, 0));
+      } else if (pos.x > 374) {
+        this.resetToSpawn(new THREE.Vector3(388.5, 1.8, 0));
+      } else if (pos.x > 306) {
+        this.resetToSpawn(new THREE.Vector3(320.5, 1.8, 0));
+      } else if (pos.x > 238) {
+        this.resetToSpawn(new THREE.Vector3(252.5, 1.8, 0));
+      } else if (pos.x > 170) {
+        this.resetToSpawn(new THREE.Vector3(184.5, 1.8, 0));
+      } else if (pos.x > 102) {
+        this.resetToSpawn(new THREE.Vector3(116.5, 1.8, 0));
+      } else if (pos.x > 34) {
         this.resetToSpawn(new THREE.Vector3(48.5, 1.8, 0));
       } else {
         this.resetToSpawn();
       }
+      return;
+    }
+
+    // Seated / Riding state!
+    if (this.seatedOn) {
+      const seat = this.seatedOn;
+      this.sitTime += dt;
+      this.walkCycle += dt * 4.0;
+
+      if (seat.isAvailable && !seat.isAvailable()) {
+        this.standUp(false, false);
+        return;
+      }
+      if (input.jumpPressed && !seat.disableSpaceExit) {
+        this.standUp(true, false);
+        return;
+      }
+      if (input.ragdollToggled) {
+        this.standUp(false, true);
+        return;
+      }
+
+      const autoExit = seat.onControl?.(input.forward, input.right, input.sprint, dt);
+      seat.getPose(this.seatPos, this.seatQuat, this.seatVel);
+
+      if (autoExit === true) {
+        this.standUp(true, false);
+        return;
+      }
+
+      this.torsoBody.setTranslation(this.seatPos, true);
+      this.torsoBody.setRotation(this.seatQuat, true);
+      this.torsoBody.setLinvel(this.seatVel, true);
+      this.torsoBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+      // Update facingYaw from seat orientation
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.seatQuat);
+      if (Math.hypot(fwd.x, fwd.z) > 0.05) {
+        this.facingYaw = Math.atan2(-fwd.x, -fwd.z);
+      }
+
+      // Keep head playfully bobbing above torso
+      const hm = this.headBody.mass();
+      this.applyOrientationSpring(this.headBody, this.seatQuat, 20 * hm, 2.8 * hm);
+      const desiredHeadPos = new THREE.Vector3(0, 0.72, 0)
+        .applyQuaternion(this.seatQuat)
+        .add(this.seatPos);
+      const curHeadPos = this.headBody.translation();
+      const headDiff = desiredHeadPos.sub(new THREE.Vector3(curHeadPos.x, curHeadPos.y, curHeadPos.z));
+      if (headDiff.length() > 0.45) {
+        // Re-snap if ride moved very quickly
+        this.headBody.setTranslation(
+          {
+            x: curHeadPos.x + headDiff.x * 0.65,
+            y: curHeadPos.y + headDiff.y * 0.65,
+            z: curHeadPos.z + headDiff.z * 0.65
+          },
+          true
+        );
+      }
+      this.isGrounded = true;
+
+      if (input.throwSolution) {
+        this.throwWithSolution(input.throwSolution);
+      }
+
+      const canGrabNow = this.grabCooldown <= 0;
+      this.updateHand(this.leftHand, input.leftGrab && canGrabNow, camLookDir, props, dt);
+      this.updateHand(this.rightHand, input.rightGrab && canGrabNow, camLookDir, props, dt);
       return;
     }
 
@@ -827,11 +1049,12 @@ export class WobblyCharacter {
         this.facingYaw = this.lerpAngle(this.facingYaw, targetYaw, 1 - Math.exp(-9 * dt));
       }
 
-      // 3. Jump
+      // 3. Jump (with fun low-gravity space boost when walking on planets high in space!)
       if (input.jumpPressed && this.isGrounded && this.jumpCooldown <= 0) {
-        this.torsoBody.setLinvel({ x: vel.x, y: 8.8, z: vel.z }, true);
+        const jumpVel = pos.y > 68 ? 11.4 : 8.8;
+        this.torsoBody.setLinvel({ x: vel.x, y: jumpVel, z: vel.z }, true);
         this.headBody.setLinvel(
-          { x: vel.x, y: 9.1, z: vel.z },
+          { x: vel.x, y: jumpVel + 0.3, z: vel.z },
           true
         );
         this.jumpCooldown = 0.32;
@@ -943,6 +1166,31 @@ export class WobblyCharacter {
 
       stiffness = (hand.grabbedProp ? 210 : 190) * effectiveMass;
       damping = (hand.grabbedProp ? 25 : 22) * effectiveMass;
+    } else if (this.seatedOn) {
+      // Expressive seated arm poses depending on the ride!
+      let localRest: THREE.Vector3;
+      if (this.seatedOn.kind === 'slide') {
+        // Arms thrown up in the air "Weee!"
+        const wave = Math.sin(this.sitTime * 11 + sideSign) * 0.1;
+        localRest = new THREE.Vector3(sideSign * 0.54, 0.68 + wave, -0.1);
+      } else if (this.seatedOn.kind === 'swing') {
+        // Holding the swing ropes!
+        localRest = new THREE.Vector3(sideSign * 0.54, 0.34, -0.12);
+      } else if (this.seatedOn.kind === 'carousel') {
+        // Holding the carousel pole / reins!
+        localRest = new THREE.Vector3(sideSign * 0.22, 0.24, -0.46);
+      } else if (this.seatedOn.kind === 'seesaw') {
+        // Holding the seesaw handle!
+        localRest = new THREE.Vector3(sideSign * 0.26, 0.08, -0.46);
+      } else {
+        // Relaxed seated hands on Ferris wheel / bistro stool
+        localRest = new THREE.Vector3(sideSign * 0.44, -0.14, -0.22);
+      }
+      targetWorld = localRest
+        .applyQuaternion(torsoQuat)
+        .add(new THREE.Vector3(torsoPos.x, torsoPos.y, torsoPos.z));
+      stiffness = 195 * handMass;
+      damping = 22 * handMass;
     } else {
       // Swinging playfully while running / flailing while jumping!
       const vel = this.torsoBody.linvel();
@@ -1068,7 +1316,11 @@ export class WobblyCharacter {
 
     // Facial expression
     const vel = this.torsoBody.linvel();
-    const isSurprised = this.isRagdolled || (!this.isGrounded && Math.abs(vel.y) > 4.2);
+    const speedMag = Math.hypot(vel.x, vel.y, vel.z);
+    const isSurprised =
+      this.isRagdolled ||
+      (this.seatedOn !== null && (this.seatedOn.kind === 'slide' || speedMag > 6.2)) ||
+      (!this.seatedOn && !this.isGrounded && Math.abs(vel.y) > 4.2);
     this.smileMesh.visible = !isSurprised;
     this.surpriseMouthMesh.visible = isSurprised;
 
@@ -1078,22 +1330,45 @@ export class WobblyCharacter {
       this.propellerBlade.rotation.y += dt * (7 + speed * 2.5);
     }
 
-    // Procedural legs swing
+    // Procedural legs swing / seated pose
     const horizSpeed = Math.hypot(vel.x, vel.z);
-    if (this.isRagdolled) {
+    if (this.seatedOn) {
+      const kick = Math.sin(this.sitTime * 4.5) * 0.14;
+      if (this.seatedOn.kind === 'carousel') {
+        // Straddling the carousel horse saddle!
+        this.leftLegPivot.rotation.x = 0.72 + kick * 0.4;
+        this.rightLegPivot.rotation.x = 0.72 - kick * 0.4;
+        this.leftLegPivot.rotation.z = -0.36;
+        this.rightLegPivot.rotation.z = 0.36;
+      } else {
+        // Sitting with legs out forward!
+        this.leftLegPivot.rotation.x = 1.32 + kick;
+        this.rightLegPivot.rotation.x = 1.32 - kick;
+        this.leftLegPivot.rotation.z = -0.06;
+        this.rightLegPivot.rotation.z = 0.06;
+      }
+    } else if (this.isRagdolled) {
       const flop = Math.sin(this.walkCycle * 2.5) * 0.45;
       this.leftLegPivot.rotation.x = flop;
       this.rightLegPivot.rotation.x = -flop;
+      this.leftLegPivot.rotation.z *= Math.exp(-10 * dt);
+      this.rightLegPivot.rotation.z *= Math.exp(-10 * dt);
     } else if (!this.isGrounded) {
       this.leftLegPivot.rotation.x = 0.55;
       this.rightLegPivot.rotation.x = -0.35;
+      this.leftLegPivot.rotation.z *= Math.exp(-10 * dt);
+      this.rightLegPivot.rotation.z *= Math.exp(-10 * dt);
     } else if (horizSpeed > 0.35) {
       const amp = Math.min(0.85, horizSpeed * 0.13);
       this.leftLegPivot.rotation.x = Math.sin(this.walkCycle) * amp;
       this.rightLegPivot.rotation.x = -Math.sin(this.walkCycle) * amp;
+      this.leftLegPivot.rotation.z *= Math.exp(-10 * dt);
+      this.rightLegPivot.rotation.z *= Math.exp(-10 * dt);
     } else {
       this.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
       this.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
+      this.leftLegPivot.rotation.z *= Math.exp(-10 * dt);
+      this.rightLegPivot.rotation.z *= Math.exp(-10 * dt);
     }
 
     // Hands and stretchy tube arms

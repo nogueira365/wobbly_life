@@ -1,4 +1,6 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { COLLISION_GROUP_PLAYER, COLLISION_GROUP_WORLD, makeCollisionGroups } from './WobblyCharacter';
 
 export class CameraController {
   public yaw = 0; // radians around Y
@@ -87,6 +89,15 @@ export class CameraController {
     }
   }
 
+  public addLookDelta(dx: number, dy: number): void {
+    this.yaw -= dx * 0.0052;
+    this.pitch = THREE.MathUtils.clamp(
+      this.pitch + dy * 0.0046,
+      this.minPitch,
+      this.maxPitch
+    );
+  }
+
   /** Horizontal forward direction projected onto XZ plane */
   public getForwardXZ(out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
@@ -105,25 +116,50 @@ export class CameraController {
       .normalize();
   }
 
-  public update(camera: THREE.PerspectiveCamera, targetPos: THREE.Vector3, dt: number): void {
-    const desiredTarget = targetPos.clone().add(new THREE.Vector3(0, 0.72, 0));
+  public update(
+    camera: THREE.PerspectiveCamera,
+    targetPos: THREE.Vector3,
+    dt: number,
+    physicsWorld?: RAPIER.World
+  ): void {
+    const desiredTarget = targetPos.clone().add(new THREE.Vector3(0, 0.78, 0));
 
     const offsetX = Math.sin(this.yaw) * Math.cos(this.pitch) * this.distance;
     const offsetY = Math.sin(this.pitch) * this.distance;
     const offsetZ = Math.cos(this.yaw) * Math.cos(this.pitch) * this.distance;
 
-    const desiredPos = new THREE.Vector3(
+    const rawDesiredPos = new THREE.Vector3(
       desiredTarget.x + offsetX,
       Math.max(0.55, desiredTarget.y + offsetY),
       desiredTarget.z + offsetZ
     );
+
+    // Raycast against world geometry (walls/roofs) so camera smoothly zooms inside buildings!
+    const desiredPos = rawDesiredPos.clone();
+    if (physicsWorld) {
+      const toCam = rawDesiredPos.clone().sub(desiredTarget);
+      const maxDist = toCam.length();
+      if (maxDist > 0.1) {
+        const dir = toCam.clone().divideScalar(maxDist);
+        const ray = new RAPIER.Ray(
+          { x: desiredTarget.x, y: desiredTarget.y, z: desiredTarget.z },
+          { x: dir.x, y: dir.y, z: dir.z }
+        );
+        const worldOnlyFilter = makeCollisionGroups(COLLISION_GROUP_PLAYER, COLLISION_GROUP_WORLD);
+        const hit = physicsWorld.castRay(ray, maxDist, true, undefined, worldOnlyFilter);
+        if (hit !== null && hit.timeOfImpact < maxDist) {
+          const safeDist = Math.max(1.15, hit.timeOfImpact - 0.35);
+          desiredPos.copy(desiredTarget).addScaledVector(dir, safeDist);
+        }
+      }
+    }
 
     if (!this.initialized) {
       this.smoothTarget.copy(desiredTarget);
       this.smoothPos.copy(desiredPos);
       this.initialized = true;
     } else {
-      const alpha = 1 - Math.exp(-14 * dt);
+      const alpha = 1 - Math.exp(-16 * dt);
       this.smoothTarget.lerp(desiredTarget, alpha);
       this.smoothPos.lerp(desiredPos, alpha);
     }

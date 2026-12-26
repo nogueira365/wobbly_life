@@ -2,7 +2,11 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0ea5e9" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <title>Wobbly Playground</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,6 +35,7 @@
             <div class="ctrl-item"><kbd>Botão Dir</kbd> / <kbd>E</kbd><span>Mão Direita (Agarrar)</span></div>
             <div class="ctrl-item"><kbd>Segurar F</kbd><span>Mirar e Arremessar</span></div>
             <div class="ctrl-item"><kbd>V</kbd><span>Arremesso Fácil na Cesta 🏀</span></div>
+            <div class="ctrl-item"><kbd>C</kbd><span>Sentar / Brincar nos Brinquedos 🎡</span></div>
             <div class="ctrl-item"><kbd>R</kbd><span>Modo Ragdoll (Se jogar!)</span></div>
             <div class="ctrl-item"><kbd>Tab</kbd><span>Personalizar &amp; Brinquedos</span></div>
           </div>
@@ -51,13 +56,42 @@
               <div id="hoop-score" class="pill-value">0</div>
             </div>
           </div>
+          <div class="pill score-pill">
+            <span class="pill-icon">🪙</span>
+            <div>
+              <div class="pill-label">MOEDAS</div>
+              <div id="coin-count" class="pill-value">150</div>
+            </div>
+          </div>
           <div class="pill zone-pill" id="zone-badge">
             <span id="zone-icon">🏝️</span>
             <span id="zone-name">Ilha da Praça</span>
           </div>
+          <div class="pill zone-pill" id="time-badge">
+            <span id="time-icon">☀️</span>
+            <span id="time-label">Dia</span>
+          </div>
           <div class="pill ragdoll-pill" id="ragdoll-badge">
             <span class="dot"></span>
             <span id="ragdoll-status">EM PÉ</span>
+          </div>
+        </div>
+
+        <!-- Top-center: Dino Battle 3-Lives HUD (visible on Dino Island!) -->
+        <div id="dino-battle-hud" class="dino-battle-hud hidden">
+          <div class="battle-row">
+            <div class="battle-side">
+              <span class="battle-name">VOCÊ</span>
+              <span id="battle-player-hearts" class="battle-hearts">❤️❤️❤️</span>
+            </div>
+            <span class="battle-vs">VS</span>
+            <div class="battle-side">
+              <span class="battle-name">🦖 T-REX</span>
+              <span id="battle-dino-hearts" class="battle-hearts">💚💚💚</span>
+            </div>
+          </div>
+          <div id="battle-tip" class="battle-tip">
+            Jogue objetos (<kbd>F</kbd>), dê golpe perto (<kbd>F</kbd>) ou dê chifrada de Tricerátopo (<kbd>C</kbd> + <kbd>Shift</kbd>)!
           </div>
         </div>
 
@@ -77,7 +111,15 @@
           <div id="hoop-lock-badge" class="hoop-lock-badge hidden">
             🏀 NA MIRA DA CESTA! Aperte <kbd>F</kbd> ou <kbd>V</kbd>
           </div>
+          <div id="buy-prompt" class="buy-prompt hidden">Aperte <kbd>B</kbd> para comprar</div>
+          <div id="sit-prompt" class="sit-prompt hidden">Aperte <kbd>C</kbd> para sentar</div>
           <div id="grab-prompt" class="grab-prompt hidden">Segure Clique Esq/Dir ou Q/E para agarrar</div>
+        </div>
+
+        <!-- Active Ride / Seated controls banner -->
+        <div id="ride-banner" class="ride-banner hidden">
+          <div id="ride-banner-title" class="ride-banner-title">🎡 Brinquedo</div>
+          <div id="ride-banner-hint" class="ride-banner-hint">W/S: Brincar | C ou Espaço: Sair</div>
         </div>
 
         <!-- Bottom-center: Hand grab indicators -->
@@ -102,13 +144,55 @@
           <span><kbd>WASD</kbd> Mover</span>
           <span><kbd>Shift</kbd> Correr</span>
           <span><kbd>Espaço</kbd> Pular</span>
+          <span><kbd>C</kbd> Sentar / Brinquedos</span>
+          <span><kbd>B</kbd> Comprar no Shopping</span>
+          <span><kbd>M</kbd> Zoom Minimapa</span>
+          <span><kbd>P</kbd> Checkpoint Parkour</span>
           <span><kbd>R</kbd> Ragdoll</span>
           <span><kbd>Segure F</kbd> Mirar/Jogar</span>
           <span><kbd>V</kbd> Cesta Fácil</span>
         </div>
 
+        <!-- Bottom-right: Live Minimap -->
+        <div id="minimap-card" class="minimap-card">
+          <div class="minimap-header">
+            <span>🗺️ MINIMAPA</span>
+            <button id="minimap-zoom-btn" class="minimap-btn" title="Alternar Zoom (M)">Perto (M)</button>
+          </div>
+          <canvas id="minimap-canvas" width="236" height="156"></canvas>
+        </div>
+
         <!-- Toast notifications -->
         <div id="toast-container"></div>
+
+        <!-- Android / Tablet Touch Controls (auto-shown on touchscreens!) -->
+        <div id="touch-controls" class="touch-controls hidden">
+          <div id="touch-joy-zone" class="touch-joy-zone">
+            <div class="touch-joy-base">
+              <div id="touch-joy-knob" class="touch-joy-knob"></div>
+            </div>
+          </div>
+
+          <!-- Dynamic Contextual Action Buttons (ONLY appear when the action is available!) -->
+          <div id="touch-context-bar" class="touch-context-bar">
+            <button id="tbtn-sit" class="touch-pill sit hidden" type="button">🎡 Sentar</button>
+            <button id="tbtn-buy" class="touch-pill buy hidden" type="button">🛍️ Comprar</button>
+            <button id="tbtn-action" class="touch-pill action hidden" type="button">⚡ Ação</button>
+            <button id="tbtn-grab" class="touch-pill grab hidden" type="button">✋ Pegar</button>
+            <button id="tbtn-checkpoint" class="touch-pill cp hidden" type="button">🚩 Checkpoint</button>
+          </div>
+
+          <!-- Core Right-Thumb Movement Buttons -->
+          <div class="touch-actions">
+            <div class="touch-row">
+              <button id="tbtn-down" class="touch-btn small hidden" type="button">⬇️<span>Descer</span></button>
+              <button id="tbtn-sprint" class="touch-btn small" type="button">🚀<span>Turbo</span></button>
+            </div>
+            <div class="touch-row right-align">
+              <button id="tbtn-jump" class="touch-btn jump" type="button">⬆️<span id="tbtn-jump-label">Pular</span></button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Customization & Toy Spawner Drawer (toggled with Tab or button) -->
@@ -139,6 +223,24 @@
             <button class="chip-btn" data-spawn="cake">🎂 Bolo</button>
             <button class="chip-btn" data-spawn="soda">🥤 Milkshake</button>
             <button class="chip-btn" data-spawn="duck">🦆 Pato Gigante</button>
+            <button class="chip-btn" data-spawn="cockatiel">🦜 Calopsita</button>
+            <button class="chip-btn" data-spawn="dog">🐶 Cachorro</button>
+            <button class="chip-btn" data-spawn="cat">🐱 Gato</button>
+            <button class="chip-btn" data-spawn="turtle">🐢 Tartaruga</button>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <label>🏰 Decorar Minha Mansão (Colocar na Frente)</label>
+          <div id="decor-options" class="chip-grid">
+            <button class="chip-btn" data-decor="armchair">🛋️ Poltrona Luxo</button>
+            <button class="chip-btn" data-decor="plant">🪴 Planta</button>
+            <button class="chip-btn" data-decor="lamp">💡 Abajur</button>
+            <button class="chip-btn" data-decor="trophy">🏆 Troféu</button>
+            <button class="chip-btn" data-decor="speaker">🔊 Caixa de Som</button>
+            <button class="chip-btn" data-decor="rug">🟥 Tapete Real</button>
+            <button class="chip-btn" id="btn-clear-decor">🗑️ Limpar Móveis</button>
+            <button class="chip-btn active" id="btn-toggle-followers">🐾 Pets Seguidores: ON</button>
           </div>
         </div>
 

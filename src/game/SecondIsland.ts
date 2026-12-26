@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { GrabbableProp, PropKind } from './types';
+import { GrabbableProp, PropKind, RideSeat } from './types';
 import { COLLISION_GROUP_WORLD, makeCollisionGroups } from './WobblyCharacter';
 
 interface FerrisCabin {
@@ -11,8 +11,24 @@ interface FerrisCabin {
 
 interface CarouselHorse {
   group: THREE.Group;
+  angle: number;
   phase: number;
   baseY: number;
+}
+
+export interface HollowBuildingOptions {
+  x: number;
+  z: number;
+  hx: number;
+  height: number;
+  hz: number;
+  wallColor: string;
+  floorColor: string;
+  doorOffsetX?: number;
+  doorWidth?: number;
+  doorHeight?: number;
+  doorColor?: string;
+  doubleDoor?: boolean;
 }
 
 export interface WorldBuilderHelpers {
@@ -27,6 +43,7 @@ export interface WorldBuilderHelpers {
     rotEuler?: THREE.Euler,
     friction?: number
   ) => THREE.Mesh;
+  addHollowBuilding: (opts: HollowBuildingOptions) => void;
   spawnProp: (kind: PropKind, x: number, y: number, z: number) => GrabbableProp;
 }
 
@@ -39,6 +56,8 @@ export class SecondIsland {
   public readonly centerX = 68;
   public readonly centerZ = 0;
 
+  public readonly seats: RideSeat[] = [];
+
   // Animated landmarks & rides
   private burgerSign!: THREE.Group;
 
@@ -48,12 +67,16 @@ export class SecondIsland {
   private readonly ferrisCenter = new THREE.Vector3(83, 8.2, -10.5);
   private readonly ferrisRadius = 6.2;
   private ferrisAngle = 0;
+  private ferrisSpeed = 0.28;
+  private ferrisTargetSpeed = 0.28;
 
   // Carousel
   private carouselBody!: RAPIER.RigidBody;
   private carouselGroup!: THREE.Group;
   private carouselHorses: CarouselHorse[] = [];
   private carouselAngle = 0;
+  private carouselSpeed = 0.65;
+  private carouselTargetSpeed = 0.65;
   private readonly carouselCenter = new THREE.Vector3(61.5, 0.32, 11.5);
 
   // Swing seat (physics pendulum!)
@@ -63,6 +86,11 @@ export class SecondIsland {
   private swingRopeRight!: THREE.Mesh;
   private readonly swingTopLeft = new THREE.Vector3(73.2, 4.4, 2.2);
   private readonly swingTopRight = new THREE.Vector3(73.2, 4.4, 3.8);
+  private swingFacingSign = 1;
+
+  // Giant Slide ride state
+  private slideT = 0;
+  private slideSpeed = 0;
 
   private elapsed = 0;
 
@@ -231,10 +259,10 @@ export class SecondIsland {
     sandMesh.receiveShadow = true;
     this.scene.add(sandMesh);
 
-    // Warm boardwalk/plaza pathways connecting bridge -> restaurant -> amusement park
+    // Warm boardwalk/plaza pathways connecting bridge 1 -> restaurant -> amusement park -> bridge 2
     const pathMat = new THREE.MeshStandardMaterial({ color: '#f4e4c1', roughness: 0.82 });
-    const mainWalk = new THREE.Mesh(new THREE.BoxGeometry(44, 0.06, 4.4), pathMat);
-    mainWalk.position.set(cx - 1, 0.02, 0);
+    const mainWalk = new THREE.Mesh(new THREE.BoxGeometry(50, 0.06, 4.4), pathMat);
+    mainWalk.position.set(cx, 0.02, 0);
     mainWalk.receiveShadow = true;
     this.scene.add(mainWalk);
 
@@ -260,22 +288,43 @@ export class SecondIsland {
     const minZ = -24.4;
     const maxZ = 24.4;
 
-    // North & South full fences
-    this.helpers.addStaticBox(cx, 0.65, minZ, 24.4, 0.12, 0.08, fenceColor);
-    this.helpers.addStaticBox(cx, 0.65, maxZ, 24.4, 0.12, 0.08, fenceColor);
-    // East full fence
-    this.helpers.addStaticBox(maxX, 0.65, 0, 0.08, 0.12, 24.4, fenceColor);
+    // North fence split around Fishing Lake gateway (x ∈ [78.5, 85.5]); South fence split around Highway gateway (x ∈ [62, 72])!
+    this.helpers.addStaticBox(61.05, 0.65, minZ, 17.45, 0.12, 0.08, fenceColor);
+    this.helpers.addStaticBox(88.95, 0.65, minZ, 3.45, 0.12, 0.08, fenceColor);
+    this.helpers.addStaticBox(52.8, 0.65, maxZ, 9.2, 0.12, 0.08, fenceColor);
+    this.helpers.addStaticBox(82.2, 0.65, maxZ, 10.2, 0.12, 0.08, fenceColor);
+    // East fence split around Pet Island bridge gateway (z = -24.4..-3.2 and z = 3.2..24.4)
+    this.helpers.addStaticBox(maxX, 0.65, -13.8, 0.08, 0.12, 10.6, fenceColor);
+    this.helpers.addStaticBox(maxX, 0.65, 13.8, 0.08, 0.12, 10.6, fenceColor);
     // West fence split around bridge gateway (z = -24.4..-3.2 and z = 3.2..24.4)
     this.helpers.addStaticBox(minX, 0.65, -13.8, 0.08, 0.12, 10.6, fenceColor);
     this.helpers.addStaticBox(minX, 0.65, 13.8, 0.08, 0.12, 10.6, fenceColor);
 
     for (let i = -22; i <= 22; i += 4) {
-      this.helpers.addStaticBox(cx + i, 0.5, minZ, 0.14, 0.5, 0.14, postColor);
-      this.helpers.addStaticBox(cx + i, 0.5, maxZ, 0.14, 0.5, 0.14, postColor);
-      this.helpers.addStaticBox(maxX, 0.5, i, 0.14, 0.5, 0.14, postColor);
+      if (cx + i < 78.5 || cx + i > 85.5) {
+        this.helpers.addStaticBox(cx + i, 0.5, minZ, 0.14, 0.5, 0.14, postColor);
+      }
+      if (cx + i < 62 || cx + i > 72) {
+        this.helpers.addStaticBox(cx + i, 0.5, maxZ, 0.14, 0.5, 0.14, postColor);
+      }
       if (Math.abs(i) >= 4) {
+        this.helpers.addStaticBox(maxX, 0.5, i, 0.14, 0.5, 0.14, postColor);
         this.helpers.addStaticBox(minX, 0.5, i, 0.14, 0.5, 0.14, postColor);
       }
+    }
+
+    // East bridge entrance gateway pillars leading to Island 3 (Pet Island!)
+    const petGateMat = new THREE.MeshStandardMaterial({ color: '#2ec4b6', roughness: 0.45 });
+    const petOrbMat = new THREE.MeshStandardMaterial({ color: '#ff924c', roughness: 0.4 });
+    for (const zSign of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.6, 12), petGateMat);
+      p.position.set(maxX - 0.6, 1.8, zSign * 3.0);
+      p.castShadow = true;
+      this.scene.add(p);
+
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), petOrbMat);
+      orb.position.set(maxX - 0.6, 3.75, zSign * 3.0);
+      this.scene.add(orb);
     }
 
     // Welcoming colorful Park Gateway Arch right at the Island 2 bridge entrance (x = 45.2)!
@@ -307,8 +356,21 @@ export class SecondIsland {
     patio.receiveShadow = true;
     this.scene.add(patio);
 
-    // Main restaurant building (two-tier Mediterranean/Wobbly cartoon style)
-    this.helpers.addStaticBox(rx, 2.8, rz, 5.8, 2.8, 3.6, '#fff3e0');
+    // Main restaurant building (walk-in hollow interior!)
+    this.helpers.addHollowBuilding({
+      x: rx,
+      z: rz,
+      hx: 5.8,
+      height: 5.6,
+      hz: 3.6,
+      wallColor: '#fff3e0',
+      floorColor: '#f5d5a8',
+      doorOffsetX: 0,
+      doorWidth: 2.5,
+      doorHeight: 2.8,
+      doorColor: '#7f4f24',
+      doubleDoor: true
+    });
     // Terracotta roof trim & upper cozy attic
     this.helpers.addStaticBox(rx, 5.8, rz, 6.2, 0.35, 3.9, '#e76f51');
     this.helpers.addStaticBox(rx, 6.8, rz - 0.3, 3.8, 0.9, 2.4, '#ffead0');
@@ -327,27 +389,62 @@ export class SecondIsland {
       this.scene.add(stripe);
     }
 
-    // Large glowing restaurant windows & double wood door
+    // Large glowing restaurant windows
     const glassMat = new THREE.MeshStandardMaterial({
       color: '#fef08a',
       emissive: '#fbbf24',
       emissiveIntensity: 0.35,
       roughness: 0.2
     });
-    for (const wx of [rx - 3.3, rx + 3.3]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.8, 0.14), glassMat);
+    for (const wx of [rx - 3.6, rx + 3.6]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 0.14), glassMat);
       win.position.set(wx, 1.8, rz + 3.62);
       this.scene.add(win);
     }
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.9, 2.5, 0.16),
-      new THREE.MeshStandardMaterial({ color: '#7f4f24', roughness: 0.7 })
+
+    // --- WOBBLY BISTRÔ INTERIOR ---
+    // Back kitchen serving counter + menu chalkboard!
+    this.helpers.addStaticBox(rx, 0.55, rz - 2.45, 3.6, 0.55, 0.72, '#d4a373');
+    const menuBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 1.35, 0.1),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 })
     );
-    door.position.set(rx, 1.25, rz + 3.62);
-    this.scene.add(door);
+    menuBoard.position.set(rx, 2.75, rz - 3.38);
+    this.scene.add(menuBoard);
+
+    // Fresh gourmet food on the indoor kitchen counter!
+    this.helpers.spawnProp('burger', rx - 1.6, 1.35, rz - 2.45);
+    this.helpers.spawnProp('cake', rx, 1.38, rz - 2.45);
+    this.helpers.spawnProp('soda', rx + 1.4, 1.35, rz - 2.45);
+
+    // 2 Cozy Indoor Dining Tables (left & right) with sittable cushioned booths!
+    for (const side of [-1, 1]) {
+      const txIn = rx + side * 3.55;
+      const tzIn = rz + 0.65;
+      this.helpers.addStaticBox(txIn, 0.46, tzIn, 0.95, 0.46, 0.75, '#ffffff');
+      this.helpers.spawnProp(side < 0 ? 'burger' : 'cake', txIn, 1.18, tzIn);
+
+      for (const zSide of [-1, 1]) {
+        const bz = tzIn + zSide * 1.25;
+        this.helpers.addStaticBox(txIn, 0.34, bz, 0.9, 0.34, 0.36, '#2a9d8f');
+        this.seats.push({
+          id: `bistro-indoor-${side}-${zSide}`,
+          kind: 'stool',
+          label: 'Mesa do Wobbly Bistrô',
+          actionHint: 'Bom apetite! | C ou Espaço: Levantar',
+          maxInteractDist: 2.5,
+          dismountBoost: 5.5,
+          getPose: (outPos, outQuat, outVel) => {
+            outPos.set(txIn, 0.86, bz);
+            outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), zSide < 0 ? Math.PI : 0);
+            outVel.set(0, 0, 0);
+          }
+        });
+      }
+    }
 
     // Outdoor serving counter right next to the window!
-    this.helpers.addStaticBox(rx + 3.4, 0.55, rz + 4.8, 2.1, 0.55, 0.72, '#d4a373');
+    this.helpers.addStaticBox(rx + 3.6, 0.55, rz + 4.8, 2.0, 0.55, 0.72, '#d4a373');
 
     // Giant spinning Rooftop Gourmet Burger Sign!
     const burgerGroup = new THREE.Group();
@@ -542,6 +639,14 @@ export class SecondIsland {
       wallR.position.x = 0.78;
       cabGroup.add(wallL, wallR);
 
+      // Cozy bench inside cabin
+      const bench = new THREE.Mesh(
+        new THREE.BoxGeometry(1.42, 0.14, 0.44),
+        new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.6 })
+      );
+      bench.position.set(0, 0.28, -0.35);
+      cabGroup.add(bench);
+
       // Hanger rod + colorful mini canopy
       const hanger = new THREE.Mesh(
         new THREE.CylinderGeometry(0.05, 0.05, 0.95, 8),
@@ -556,7 +661,38 @@ export class SecondIsland {
       cabGroup.position.set(cxPos, cyPos, z);
       this.scene.add(cabGroup);
 
-      this.ferrisCabins.push({ angleOffset: angle, body, group: cabGroup });
+      const cabinObj: FerrisCabin = { angleOffset: angle, body, group: cabGroup };
+      this.ferrisCabins.push(cabinObj);
+
+      this.seats.push({
+        id: `ferris-${i}`,
+        kind: 'ferris',
+        label: 'Cabine da Roda-Gigante',
+        actionHint: 'W/S: Acelerar ou inverter | Shift: Turbo',
+        maxInteractDist: 3.1,
+        getPose: (outPos, outQuat, outVel) => {
+          const a = cabinObj.angleOffset + this.ferrisAngle;
+          const p = cabinObj.group.position;
+          outPos.set(p.x, p.y + 0.62, p.z - 0.18);
+          outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+          outVel.set(
+            -Math.sin(a) * this.ferrisRadius * this.ferrisSpeed,
+            Math.cos(a) * this.ferrisRadius * this.ferrisSpeed,
+            0
+          );
+        },
+        onControl: (forward, _right, sprint) => {
+          if (Math.abs(forward) > 0.05) {
+            const mult = sprint ? 1.35 : 0.85;
+            this.ferrisTargetSpeed = forward * mult;
+          } else {
+            this.ferrisTargetSpeed = 0.28;
+          }
+        },
+        onExit: () => {
+          this.ferrisTargetSpeed = 0.28;
+        }
+      });
     }
 
     this.scene.add(this.ferrisWheelHub);
@@ -664,7 +800,51 @@ export class SecondIsland {
       horse.rotation.y = -angle;
       this.carouselGroup.add(horse);
 
-      this.carouselHorses.push({ group: horse, phase: i * 1.1, baseY });
+      const horseObj: CarouselHorse = { group: horse, angle, phase: i * 1.1, baseY };
+      this.carouselHorses.push(horseObj);
+
+      this.seats.push({
+        id: `carousel-horse-${i}`,
+        kind: 'carousel',
+        label: 'Cavalinho do Carrossel',
+        actionHint: 'W/S: Velocidade | Shift: Turbo',
+        maxInteractDist: 2.9,
+        getPose: (outPos, outQuat, outVel) => {
+          const cQuat = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            this.carouselAngle
+          );
+          const localPos = new THREE.Vector3(
+            horseObj.group.position.x,
+            horseObj.group.position.y + 0.56,
+            horseObj.group.position.z
+          ).applyQuaternion(cQuat);
+          outPos.copy(this.carouselCenter).add(localPos);
+
+          outQuat.setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            this.carouselAngle - horseObj.angle
+          );
+
+          // Tangential velocity (omega x r)
+          outVel.set(
+            this.carouselSpeed * localPos.z,
+            Math.cos(this.elapsed * 2.8 + horseObj.phase) * 0.28 * 2.8,
+            -this.carouselSpeed * localPos.x
+          );
+        },
+        onControl: (forward, _right, sprint) => {
+          if (Math.abs(forward) > 0.05) {
+            const maxSpd = sprint ? 3.2 : 2.1;
+            this.carouselTargetSpeed = forward * maxSpd;
+          } else {
+            this.carouselTargetSpeed = 0.65;
+          }
+        },
+        onExit: () => {
+          this.carouselTargetSpeed = 0.65;
+        }
+      });
     }
 
     this.scene.add(this.carouselGroup);
@@ -744,6 +924,48 @@ export class SecondIsland {
       const by = 0.55 + (i % 3) * 0.45;
       this.helpers.spawnProp('pitball', bx, by, bz);
     }
+
+    // Rideable Giant Slide seat at top of tower -> slides right into the ball pit!
+    const slideStart = new THREE.Vector3(sx, 4.05, sz + 1.45);
+    const slideEnd = new THREE.Vector3(sx, 0.95, sz + 7.25);
+    const slideDir = slideEnd.clone().sub(slideStart);
+
+    this.seats.push({
+      id: 'giant-slide',
+      kind: 'slide',
+      label: 'Escorregador Gigante',
+      actionHint: 'W / Shift: Turbo na descida! | Espaço: Pular',
+      maxInteractDist: 3.1,
+      dismountBoost: 4.5,
+      onEnter: () => {
+        this.slideT = 0;
+        this.slideSpeed = 0.28;
+      },
+      onControl: (forward, _right, sprint, dt) => {
+        const accel = 0.55 + (forward > 0 ? 0.45 : 0) + (sprint ? 0.4 : 0);
+        this.slideSpeed = Math.min(1.55, this.slideSpeed + accel * dt);
+        this.slideT += this.slideSpeed * dt;
+        if (this.slideT >= 1.0) {
+          this.slideT = 1.0;
+          return true; // auto-launch into ball pit!
+        }
+        return false;
+      },
+      onExit: () => {
+        this.slideT = 0;
+        this.slideSpeed = 0;
+      },
+      getPose: (outPos, outQuat, outVel) => {
+        const t = THREE.MathUtils.clamp(this.slideT, 0, 1);
+        outPos.lerpVectors(slideStart, slideEnd, t);
+        // Face +Z (down the chute) and lean back happily while sliding!
+        outQuat.setFromEuler(new THREE.Euler(0.38, Math.PI, 0, 'YXZ'));
+        outVel.copy(slideDir).multiplyScalar(this.slideSpeed);
+        if (t >= 0.98) {
+          outVel.set(0, 2.2, 6.2);
+        }
+      }
+    });
   }
 
   private buildCarnivalBooth(): void {
@@ -865,6 +1087,63 @@ export class SecondIsland {
     this.swingRopeLeft = new THREE.Mesh(ropeGeo, ropeMat);
     this.swingRopeRight = new THREE.Mesh(ropeGeo, ropeMat);
     this.scene.add(this.swingRopeLeft, this.swingRopeRight);
+
+    // Rideable Park Swing seat!
+    this.seats.push({
+      id: 'park-swing',
+      kind: 'swing',
+      label: 'Balanço do Parquinho',
+      actionHint: 'W/S: Embalar | Shift: Impulso Forte | Espaço: Pular no ar!',
+      maxInteractDist: 3.0,
+      dismountBoost: 7.4,
+      onEnter: (entryYaw) => {
+        // Face +X or -X depending on which way the player approached
+        const lookX = -Math.sin(entryYaw);
+        this.swingFacingSign = lookX >= 0 ? 1 : -1;
+      },
+      onControl: (forward, _right, sprint, dt) => {
+        if (Math.abs(forward) > 0.05) {
+          const rot = this.swingSeatBody.rotation();
+          const q = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
+          // Tangential axis along the swing arc (local +X is forward when swingFacingSign = 1)
+          const tangent = new THREE.Vector3(this.swingFacingSign, 0, 0).applyQuaternion(q);
+          const pumpStrength = (sprint ? 54 : 36) * forward;
+          this.swingSeatBody.wakeUp();
+          this.swingSeatBody.applyImpulse(
+            {
+              x: tangent.x * pumpStrength * dt,
+              y: tangent.y * pumpStrength * dt,
+              z: 0
+            },
+            true
+          );
+        }
+        // Keep swing arc fun and controllable (prevent crazy 360 looping)
+        const angVel = this.swingSeatBody.angvel();
+        if (Math.abs(angVel.z) > 3.6) {
+          this.swingSeatBody.setAngvel(
+            { x: angVel.x, y: angVel.y, z: Math.sign(angVel.z) * 3.6 },
+            true
+          );
+        }
+      },
+      getPose: (outPos, outQuat, outVel) => {
+        const p = this.swingSeatBody.translation();
+        const r = this.swingSeatBody.rotation();
+        const v = this.swingSeatBody.linvel();
+        const bodyQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+        const offset = new THREE.Vector3(0, 0.44, 0).applyQuaternion(bodyQuat);
+        outPos.set(p.x + offset.x, p.y + offset.y, p.z + offset.z);
+
+        const faceYaw = this.swingFacingSign > 0 ? -Math.PI / 2 : Math.PI / 2;
+        const faceQuat = new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          faceYaw
+        );
+        outQuat.copy(bodyQuat).multiply(faceQuat);
+        outVel.set(v.x, v.y, v.z);
+      }
+    });
   }
 
   private buildSecondIslandTrees(): void {
@@ -875,10 +1154,10 @@ export class SecondIsland {
       [47, -9],
       [68, -20],
       [89, -19],
-      [89, 2],
+      [89, -5.5],
       [88, 19],
       [48, 21],
-      [68, 21]
+      [56, 21]
     ];
 
     coords.forEach(([x, z], idx) => {
@@ -949,7 +1228,8 @@ export class SecondIsland {
     }
 
     // 2. Rotate Rideable Ferris Wheel + keep cabins level!
-    this.ferrisAngle += dt * 0.28;
+    this.ferrisSpeed += (this.ferrisTargetSpeed - this.ferrisSpeed) * Math.min(1, dt * 3.5);
+    this.ferrisAngle += dt * this.ferrisSpeed;
     this.ferrisWheelHub.rotation.z = this.ferrisAngle;
     for (const cabin of this.ferrisCabins) {
       const a = cabin.angleOffset + this.ferrisAngle;
@@ -961,7 +1241,8 @@ export class SecondIsland {
     }
 
     // 3. Spin Carousel turntable + bobbing toy horses!
-    this.carouselAngle += dt * 0.65;
+    this.carouselSpeed += (this.carouselTargetSpeed - this.carouselSpeed) * Math.min(1, dt * 3.2);
+    this.carouselAngle += dt * this.carouselSpeed;
     const cQuat = new THREE.Quaternion().setFromAxisAngle(
       new THREE.Vector3(0, 1, 0),
       this.carouselAngle

@@ -1,8 +1,39 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { AudioManager } from './AudioManager';
-import { SecondIsland } from './SecondIsland';
-import { GrabbableProp, IslandZone, PropKind } from './types';
+import { BeachParkIsland } from './BeachParkIsland';
+import { BeachZone } from './BeachZone';
+import { ChocolateFactory } from './ChocolateFactory';
+import { ChurchBuilding } from './ChurchBuilding';
+import { DeepPool } from './DeepPool';
+import { DinoBattleState, DinoIsland } from './DinoIsland';
+import { EgyptIsland } from './EgyptIsland';
+import { GardenMazeIsland } from './GardenMazeIsland';
+import { HighwayChallenge } from './HighwayChallenge';
+import { MansionAndPorsche } from './MansionAndPorsche';
+import { MeteorShower } from './MeteorShower';
+import { MineableNode, MiningCaveIsland } from './MiningCaveIsland';
+import { PetFollowers } from './PetFollowers';
+import { HollowBuildingOptions, SecondIsland } from './SecondIsland';
+import { ShoppingMall } from './ShoppingMall';
+import { SkyParkour } from './SkyParkour';
+import { SolarSystem } from './SolarSystem';
+import { ThirdIsland } from './ThirdIsland';
+import { TribalIsland } from './TribalIsland';
+import { WeatherSystem } from './WeatherSystem';
+import { ZooIsland } from './ZooIsland';
+import { SchoolIsland } from './SchoolIsland';
+import { ZiplineIsland } from './ZiplineIsland';
+import { CableCarIsland } from './CableCarIsland';
+import { DinoParkIsland } from './DinoParkIsland';
+import { AirportIsland } from './AirportIsland';
+import { CondoIsland } from './CondoIsland';
+import { WorldCupStadium } from './WorldCupStadium';
+import { FishingLake } from './FishingLake';
+import { SpecialtyShopsIsland } from './SpecialtyShopsIsland';
+import { GasStation } from './GasStation';
+import { RaceTrackIsland } from './RaceTrackIsland';
+import { GrabbableProp, IslandZone, PropKind, RideSeat, ShopItem } from './types';
 import {
   COLLISION_GROUP_PROP,
   COLLISION_GROUP_WORLD,
@@ -17,8 +48,23 @@ interface ConfettiParticle {
   life: number;
 }
 
+interface PetInstance {
+  prop: GrabbableProp;
+  kind: 'cockatiel' | 'dog' | 'cat' | 'turtle';
+  homePos: THREE.Vector3;
+  roamRadius: number;
+  phase: number;
+  nextActionTime: number;
+  heading: number;
+  tail?: THREE.Object3D;
+  wingLeft?: THREE.Object3D;
+  wingRight?: THREE.Object3D;
+  head?: THREE.Object3D;
+}
+
 export class PlaygroundWorld {
   public props: GrabbableProp[] = [];
+  public seats: RideSeat[] = [];
   private nextPropId = 1;
 
   // Dynamic contraptions
@@ -32,9 +78,51 @@ export class PlaygroundWorld {
   private pizzaSign!: THREE.Object3D;
   private oceanMesh!: THREE.Mesh;
   private sunLight!: THREE.DirectionalLight;
+  private hemiLight!: THREE.HemisphereLight;
+  private playerFillLight!: THREE.PointLight;
+  private isNight = false;
+  private onDayNightChange?: (isNight: boolean) => void;
   private secondIsland!: SecondIsland;
+  private thirdIsland!: ThirdIsland;
+  private beachZone!: BeachZone;
+  private skyParkour!: SkyParkour;
+  private deepPool!: DeepPool;
+  private shoppingMall!: ShoppingMall;
+  private dinoIsland!: DinoIsland;
+  private tribalIsland!: TribalIsland;
+  private egyptIsland!: EgyptIsland;
+  private gardenMazeIsland!: GardenMazeIsland;
+  private miningCaveIsland!: MiningCaveIsland;
+  private solarSystem!: SolarSystem;
+  private churchBuilding!: ChurchBuilding;
+  private highwayChallenge!: HighwayChallenge;
+  private mansionAndPorsche!: MansionAndPorsche;
+  private chocolateFactory!: ChocolateFactory;
+  private beachParkIsland!: BeachParkIsland;
+  private zooIsland!: ZooIsland;
+  private schoolIsland!: SchoolIsland;
+  private ziplineIsland!: ZiplineIsland;
+  private cableCarIsland!: CableCarIsland;
+  private dinoParkIsland!: DinoParkIsland;
+  private airportIsland!: AirportIsland;
+  private condoIsland!: CondoIsland;
+  private worldCupStadium!: WorldCupStadium;
+  private fishingLake!: FishingLake;
+  private specialtyShopsIsland!: SpecialtyShopsIsland;
+  private gasStation!: GasStation;
+  private raceTrackIsland!: RaceTrackIsland;
+  private meteorShower!: MeteorShower;
+  private weatherSystem!: WeatherSystem;
+  private petFollowers!: PetFollowers;
+  public isSwimmingInPool = false;
+  private onParkourMessage?: (msg: string) => void;
+  private onCoinCollected?: (amount: number) => void;
+  private onDinoBattleMessage?: (msg: string) => void;
+  private onDinoVictory?: () => void;
+  private onRainChange?: (isRaining: boolean) => void;
   private clouds: THREE.Group[] = [];
   private confetti: ConfettiParticle[] = [];
+  private pets: PetInstance[] = [];
 
   // Interactive zones
   private readonly trampolineCenter = new THREE.Vector3(10.5, 0.35, 3.5);
@@ -66,14 +154,491 @@ export class PlaygroundWorld {
     // Connect Island 1 to Island 2 (Suspension Bridge + Wobbly Bistrô + Amusement Park!)
     this.secondIsland = new SecondIsland(this.world, this.scene, {
       addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
       spawnProp: this.spawnProp.bind(this)
     });
+    this.seats.push(...this.secondIsland.seats);
+
+    // Connect Island 2 to Island 3 (Pet Bridge + Wobbly Pet Shop & 4 Pet Habitats!)
+    this.thirdIsland = new ThirdIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.thirdIsland.seats);
+
+    // Connect Island 1 South edge directly to Wobbly Beach (walkable sand, shallow water & 20 NPCs!)
+    this.beachZone = new BeachZone(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.beachZone.seats);
+
+    // Build Epic 5-stage Sky Parkour rising up to the clouds (y = 40.5m!)
+    this.skyParkour = new SkyParkour(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      {
+        onCheckpoint: (idx) => {
+          this.onParkourMessage?.(`🚩 Checkpoint ${idx} ativado! (Aperte P se cair)`);
+        },
+        onFinish: () => {
+          this.onParkourMessage?.('🏆 PARABÉNS! Você chegou ao Topo do Céu!');
+        },
+        spawnConfetti: this.spawnConfetti.bind(this)
+      }
+    );
+    this.seats.push(...this.skyParkour.seats);
+
+    // Connect Island 1 West edge directly to the 4.5m-Deep Swimming Pool Club!
+    this.deepPool = new DeepPool(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.deepPool.seats);
+
+    // Connect Island 1 North edge directly to the Wobbly Shopping Mall & Giant Shark Aquarium!
+    this.shoppingMall = new ShoppingMall(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.shoppingMall.seats);
+
+    // Connect Island 3 East edge to Island 4 — Dino Island & Erupting Volcano!
+    this.dinoIsland = new DinoIsland(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      {
+        onMessage: (msg) => this.onDinoBattleMessage?.(msg),
+        onVictory: () => this.onDinoVictory?.(),
+        spawnConfetti: this.spawnConfetti.bind(this)
+      }
+    );
+    this.seats.push(...this.dinoIsland.seats);
+
+    // Connect Island 4 East edge to Island 5 — Aldeia Indígena (Ocas, Fogueira, Canoa & 18 NPCs!)
+    this.tribalIsland = new TribalIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.tribalIsland.seats);
+
+    // Connect Island 5 East edge to Island 6 — Egypt Island (Giant Walk-in Pyramid & Giant Pharaoh!)
+    this.egyptIsland = new EgyptIsland(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.egyptIsland.seats);
+
+    // Connect Island 6 East edge to Island 7 — Giant Flower Garden & Monster Hedge Maze!
+    this.gardenMazeIsland = new GardenMazeIsland(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      (msg) => this.onDinoBattleMessage?.(msg)
+    );
+    this.seats.push(...this.gardenMazeIsland.seats);
+
+    // Connect Island 7 East edge to Island 8 — Underground Mining Cave Island!
+    this.miningCaveIsland = new MiningCaveIsland(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this),
+      (msg) => this.onDinoBattleMessage?.(msg)
+    );
+    this.seats.push(...this.miningCaveIsland.seats);
+
+    // Build Wobbly Solar System high in the sky + Flyable Space Rocket on Island 1!
+    this.solarSystem = new SolarSystem(this.world, this.scene, this.audio);
+    this.seats.push(...this.solarSystem.seats);
+
+    // Build Walk-in Wobbly Church (full of people, with Jesus & the Pastor!) on Island 1 SW!
+    this.churchBuilding = new ChurchBuilding(this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.churchBuilding.seats);
+
+    // Build 6-Lane Highway Crossing Challenge connected to Island 2 South edge!
+    this.highwayChallenge = new HighwayChallenge(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      {
+        onMessage: (msg) => this.onDinoBattleMessage?.(msg),
+        onFinish: (reward) => this.onCoinCollected?.(reward),
+        spawnConfetti: this.spawnConfetti.bind(this)
+      }
+    );
+    this.seats.push(...this.highwayChallenge.seats);
+
+    // Build Giant 2-Story Luxury Mansion & Drivable Porsche 911 Turbo on West side of Shopping Plaza!
+    this.mansionAndPorsche = new MansionAndPorsche(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.mansionAndPorsche.seats);
+
+    // Build Walk-in Wobbly Chocolate Factory on East side of Shopping Plaza!
+    this.chocolateFactory = new ChocolateFactory(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.chocolateFactory.seats);
+
+    // Connect Island 3 South edge to Beach Park Waterpark Island (O Insano, Wave Pool & 22 Guests!)
+    this.beachParkIsland = new BeachParkIsland(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this)
+    );
+    this.seats.push(...this.beachParkIsland.seats);
+
+    // Connect Island 3 North edge to Zoo Island (Giraffe, Hippo, Ocelot, Ema + Eggs, Capybara, Snake, Crocodile!)
+    this.zooIsland = new ZooIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.zooIsland.seats);
+
+    // Connect Island 8 East -> Island 9 (School) -> Island 10 (Zipline) -> Island 11 (Cable Car / Bondinho)!
+    this.schoolIsland = new SchoolIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.schoolIsland.seats);
+
+    this.ziplineIsland = new ZiplineIsland(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.ziplineIsland.seats);
+
+    this.cableCarIsland = new CableCarIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.cableCarIsland.seats);
+
+    // Connect Island 4 North edge -> Giant 100m x 80m Dinosaur Theme Park & 3-Station Metro!
+    this.dinoParkIsland = new DinoParkIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.dinoParkIsland.seats);
+
+    // Connect West Beach -> Wobbly International Airport & Flyable Commercial Jetliner!
+    this.airportIsland = new AirportIsland(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.airportIsland.seats);
+
+    // Connect West Mansion Driveway -> Gated Condominium & Houses Island!
+    this.condoIsland = new CondoIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.condoIsland.seats);
+
+    // Connect North of Shopping Mall -> World Cup Soccer Stadium (Playable Match + 144 Seated Fans!)
+    this.worldCupStadium = new WorldCupStadium(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this),
+      (msg) => this.onDinoBattleMessage?.(msg)
+    );
+    this.seats.push(...this.worldCupStadium.seats);
+
+    // Connect North of Island 2 -> Interactive Fishing Lake!
+    this.fishingLake = new FishingLake(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this),
+      (msg) => this.onDinoBattleMessage?.(msg)
+    );
+    this.seats.push(...this.fishingLake.seats);
+
+    // Connect South of Island 4 -> Specialty Shops Island (3D Print Shop, Car Dealership & Phone Case Shop!)
+    this.specialtyShopsIsland = new SpecialtyShopsIsland(this.world, this.scene, this.audio, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.specialtyShopsIsland.seats);
+
+    // Build Wobbly Gas Station & 10-Coin Tire Calibrator between Beach East & Highway West!
+    this.gasStation = new GasStation(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this)
+    );
+
+    // Connect South of Island 5 -> 4-Participant Kart Race Track Island!
+    this.raceTrackIsland = new RaceTrackIsland(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this),
+      (msg) => this.onDinoBattleMessage?.(msg),
+      (amount) => this.onCoinCollected?.(amount)
+    );
+    this.seats.push(...this.raceTrackIsland.seats);
+
+    // Map-wide fiery Meteor Shower across the entire sky!
+    this.meteorShower = new MeteorShower(this.scene, this.audio);
+
+    // Automatic Rain Shower every 2 minutes across the entire map!
+    this.weatherSystem = new WeatherSystem(this.scene, (isRaining) => {
+      this.onRainChange?.(isRaining);
+    });
+
+    // Adorable Companion Pets + Rideable Pet Dinosaur!
+    this.petFollowers = new PetFollowers(this.scene);
+    this.seats.push(...this.petFollowers.seats);
   }
 
-  public getZoneAt(x: number): IslandZone {
+  public placeMansionDecor(
+    kind: 'armchair' | 'plant' | 'lamp' | 'trophy' | 'speaker' | 'rug',
+    charPos: THREE.Vector3,
+    forward: THREE.Vector3
+  ): string {
+    const label = this.mansionAndPorsche.placeDecoration(kind, charPos, forward);
+    this.spawnConfetti(charPos.clone().addScaledVector(forward, 2.2).add(new THREE.Vector3(0, 1.0, 0)), 10);
+    return label;
+  }
+
+  public clearMansionDecor(): void {
+    this.mansionAndPorsche.clearDecorations();
+  }
+
+  public setMansionAccentColor(hex: string): void {
+    this.mansionAndPorsche.setMansionAccentColor(hex);
+  }
+
+  public togglePetFollowers(): boolean {
+    this.petFollowers.setEnabled(!this.petFollowers.enabled);
+    return this.petFollowers.enabled;
+  }
+
+  public setRainCallback(cb: (isRaining: boolean) => void): void {
+    this.onRainChange = cb;
+  }
+
+  public setDayNightCallback(cb: (isNight: boolean) => void): void {
+    this.onDayNightChange = cb;
+  }
+
+  public findBestMineableNode(charPos: THREE.Vector3): MineableNode | null {
+    return this.miningCaveIsland ? this.miningCaveIsland.findBestMineableNode(charPos) : null;
+  }
+
+  public tryMineAt(charPos: THREE.Vector3): MineableNode | null {
+    return this.miningCaveIsland ? this.miningCaveIsland.tryMineAt(charPos) : null;
+  }
+
+  public tryHitCaveCreature(charPos: THREE.Vector3): { label: string; reward: number } | null {
+    return this.miningCaveIsland ? this.miningCaveIsland.tryHitCaveCreature(charPos) : null;
+  }
+
+  public tryFishAt(charPos: THREE.Vector3, facingYaw: number): number | null {
+    return this.fishingLake ? this.fishingLake.tryFishAt(charPos, facingYaw) : null;
+  }
+
+  public isNearTireCalibrator(pos: THREE.Vector3): boolean {
+    return this.gasStation ? this.gasStation.isNearCalibrator(pos) : false;
+  }
+
+  public calibrateCarsAt(pos: THREE.Vector3): void {
+    if (this.gasStation) this.gasStation.triggerCalibrationEffect(pos);
+    if (this.mansionAndPorsche) this.mansionAndPorsche.setCalibratedBoost(true);
+    if (this.specialtyShopsIsland) this.specialtyShopsIsland.setCalibratedBoost(true);
+  }
+
+  public canStartRaceAt(pos: THREE.Vector3): boolean {
+    return this.raceTrackIsland ? this.raceTrackIsland.canStartRaceAt(pos) : false;
+  }
+
+  public startRace(): void {
+    if (this.raceTrackIsland) this.raceTrackIsland.startRace();
+  }
+
+  public getHighwayHudText(): string | null {
+    return this.highwayChallenge ? this.highwayChallenge.getChallengeHudText() : null;
+  }
+
+  public setCoinCallback(cb: (amount: number) => void): void {
+    this.onCoinCollected = cb;
+  }
+
+  public findBestShopItem(charPos: THREE.Vector3): ShopItem | null {
+    const mallItem = this.shoppingMall ? this.shoppingMall.findBestShopItem(charPos) : null;
+    if (mallItem) return mallItem;
+    if (this.specialtyShopsIsland) {
+      let best: ShopItem | null = null;
+      let bestD = 4.2;
+      for (const item of this.specialtyShopsIsland.shopItems) {
+        const d = Math.hypot(charPos.x - item.pos.x, charPos.z - item.pos.z);
+        if (d < bestD) {
+          bestD = d;
+          best = item;
+        }
+      }
+      if (best) return best;
+    }
+    if (this.thirdIsland) {
+      let best: ShopItem | null = null;
+      let bestD = 3.2;
+      for (const item of this.thirdIsland.shopItems) {
+        const d = Math.hypot(charPos.x - item.pos.x, charPos.z - item.pos.z);
+        if (d < bestD) {
+          bestD = d;
+          best = item;
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  public setDinoBattleCallbacks(
+    onMessage: (msg: string) => void,
+    onVictory: () => void
+  ): void {
+    this.onDinoBattleMessage = onMessage;
+    this.onDinoVictory = onVictory;
+  }
+
+  public getDinoBattleState(): DinoBattleState | null {
+    return this.dinoIsland ? this.dinoIsland.getBattleState() : null;
+  }
+
+  public tryDinoMeleeAttack(character: WobblyCharacter): boolean {
+    return this.dinoIsland ? this.dinoIsland.tryPlayerMeleeAttack(character) : false;
+  }
+
+  public setParkourCallback(cb: (msg: string) => void): void {
+    this.onParkourMessage = cb;
+  }
+
+  public getParkourCheckpoint(): THREE.Vector3 | null {
+    return this.skyParkour ? this.skyParkour.getLatestCheckpointPos() : null;
+  }
+
+  public getZoneAt(x: number, z = 0, y = 0): IslandZone {
+    if (this.solarSystem && y > 58) {
+      const spaceZone = this.solarSystem.getSpaceZoneAt(new THREE.Vector3(x, y, z));
+      if (spaceZone) return spaceZone;
+    }
+    if (z <= -54.5 && x >= -39.0 && x <= 39.0) return 'stadium';
+    if (z < -15.5 && x <= -56.5) return 'condo';
+    if (z < -24.8 && x < -20.2 && x > -56.5) return 'mansion';
+    if (z < -24.8 && x > 20.2 && x < 56.5) return 'chocolate';
+    if (z < -24.8 && Math.abs(x) < 21.0) return 'mall';
+    if (x >= 108.5 && x <= 163.5 && z > 24.6) return 'beachpark';
+    if (x >= 173.5 && x <= 234.5 && z > 24.6) return 'shops';
+    if (x >= 243.5 && x <= 324.5 && z > 24.6) return 'racetrack';
+    if (x >= 108.5 && x <= 163.5 && z < -24.6) return 'zoo';
+    if (x >= 59.5 && x <= 104.5 && z < -24.6) return 'fishinglake';
+    if (x >= 173.5 && x <= 274.5 && z < -24.6) return 'dinopark';
+    if (x >= 45.5 && x <= 90.5 && z > 24.6) return 'highway';
+    if (x >= 24.5 && x < 45.5 && z >= 24.6 && z <= 46.0) return 'gasstation';
+    if (x < -24.8 && Math.abs(z) < 11.0) return 'pool';
+    if (x <= -24.5 && z >= 24.5) return 'airport';
+    if (x < 25.5 && z > 24.6) return 'beach';
     if (x < 24.8) return 'plaza';
     if (x <= 43.2) return 'bridge';
-    return 'amusement';
+    if (x < 92.8) return 'amusement';
+    if (x <= 111.2) return 'petbridge';
+    if (x < 160.8) return 'petshop';
+    if (x <= 179.2) return 'dinobridge';
+    if (x < 228.8) return 'dino';
+    if (x <= 247.2) return 'tribalbridge';
+    if (x < 296.8) return 'tribal';
+    if (x <= 315.2) return 'egyptbridge';
+    if (x < 364.8) return 'egypt';
+    if (x <= 383.2) return 'gardenbridge';
+    if (x < 442.8) return 'garden';
+    if (x <= 461.2) return 'minebridge';
+    if (x < 511.2) return 'mine';
+    if (x <= 529.2) return 'schoolbridge';
+    if (x < 579.2) return 'school';
+    if (x <= 597.2) return 'ziplinebridge';
+    if (x < 647.2) return 'zipline';
+    if (x <= 665.2) return 'cablecarbridge';
+    return 'cablecar';
   }
 
   public setScoreCallback(cb: (score: number, label: string) => void): void {
@@ -91,6 +656,12 @@ export class PlaygroundWorld {
     const hemi = new THREE.HemisphereLight('#ffffff', '#63b868', 0.85);
     hemi.position.set(0, 30, 0);
     this.scene.add(hemi);
+    this.hemiLight = hemi;
+
+    // Single lightweight roving interior/night fill light following the player (keeps WebGL super fast!)
+    this.playerFillLight = new THREE.PointLight('#fff4d6', 2.2, 22, 1.2);
+    this.playerFillLight.position.set(0, 4, 7.5);
+    this.scene.add(this.playerFillLight);
 
     const sun = new THREE.DirectionalLight('#fff8e6', 1.45);
     sun.position.set(22, 34, 18);
@@ -124,7 +695,20 @@ export class PlaygroundWorld {
       [-10, 20, 26],
       [54, 22, -22],
       [78, 24, 14],
-      [94, 20, -14]
+      [94, 20, -14],
+      [122, 22, -18],
+      [146, 24, 16],
+      [162, 20, -10],
+      [194, 24, -18],
+      [216, 26, 12],
+      [258, 22, -16],
+      [284, 24, 14],
+      [328, 26, -16],
+      [352, 24, 12],
+      [402, 24, -18],
+      [428, 26, 14],
+      [478, 24, -16],
+      [502, 25, 14]
     ];
     for (const [cx, cy, cz] of cloudCoords) {
       const group = new THREE.Group();
@@ -180,6 +764,111 @@ export class PlaygroundWorld {
     return mesh;
   }
 
+  private addHollowBuilding(opts: HollowBuildingOptions): void {
+    const {
+      x,
+      z,
+      hx,
+      height,
+      hz,
+      wallColor,
+      floorColor,
+      doorOffsetX = 0,
+      doorWidth = 2.3,
+      doorHeight = 2.7,
+      doorColor = '#7f4f24',
+      doubleDoor = false
+    } = opts;
+
+    const ht = 0.14; // half wall thickness (0.28m thick walls)
+    const halfH = height * 0.5;
+
+    // 1. Back wall (-Z), Left wall (-X), Right wall (+X)
+    this.addStaticBox(x, halfH, z - hz + ht, hx, halfH, ht, wallColor);
+    this.addStaticBox(x - hx + ht, halfH, z, ht, halfH, hz, wallColor);
+    this.addStaticBox(x + hx - ht, halfH, z, ht, halfH, hz, wallColor);
+
+    // 2. Front wall (+Z) split around open doorway!
+    const doorLeft = doorOffsetX - doorWidth * 0.5;
+    const doorRight = doorOffsetX + doorWidth * 0.5;
+    const frontZ = z + hz - ht;
+
+    const leftSpan = doorLeft - -hx;
+    if (leftSpan > 0.12) {
+      this.addStaticBox(x - hx + leftSpan * 0.5, halfH, frontZ, leftSpan * 0.5, halfH, ht, wallColor);
+    }
+
+    const rightSpan = hx - doorRight;
+    if (rightSpan > 0.12) {
+      this.addStaticBox(x + doorRight + rightSpan * 0.5, halfH, frontZ, rightSpan * 0.5, halfH, ht, wallColor);
+    }
+
+    // Lintel above doorway
+    const lintelH = height - doorHeight;
+    if (lintelH > 0.1) {
+      this.addStaticBox(
+        x + doorOffsetX,
+        doorHeight + lintelH * 0.5,
+        frontZ,
+        doorWidth * 0.5 + 0.05,
+        lintelH * 0.5,
+        ht,
+        wallColor
+      );
+    }
+
+    // 3. Ceiling slab
+    this.addStaticBox(x, height - 0.12, z, hx, 0.12, hz, wallColor);
+
+    // 4. Cozy interior floor visual
+    const floorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry((hx - ht) * 2, 0.08, (hz - ht) * 2),
+      new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.8 })
+    );
+    floorMesh.position.set(x, 0.04, z);
+    floorMesh.receiveShadow = true;
+    this.scene.add(floorMesh);
+
+    // 5. Doorway frame trim & swung-open welcoming door leaf(s)!
+    const frameMat = new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.65 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.6 });
+    const knobMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.5, roughness: 0.3 });
+
+    const topTrim = new THREE.Mesh(new THREE.BoxGeometry(doorWidth + 0.24, 0.14, 0.34), frameMat);
+    topTrim.position.set(x + doorOffsetX, doorHeight + 0.04, frontZ);
+    this.scene.add(topTrim);
+
+    if (doubleDoor) {
+      const leafW = doorWidth * 0.48;
+      for (const side of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x + doorOffsetX + side * (doorWidth * 0.5), 0, frontZ - 0.06);
+        pivot.rotation.y = side * 1.25; // swung wide open inward!
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorHeight - 0.08, 0.08), leafMat);
+        leaf.position.set(-side * (leafW * 0.5), (doorHeight - 0.08) * 0.5 + 0.04, 0);
+        leaf.castShadow = true;
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), knobMat);
+        knob.position.set(-side * (leafW - 0.16), 1.15, 0.06);
+        pivot.add(leaf, knob);
+        this.scene.add(pivot);
+      }
+    } else {
+      const leafW = doorWidth * 0.92;
+      const pivot = new THREE.Group();
+      pivot.position.set(x + doorOffsetX - doorWidth * 0.5, 0, frontZ - 0.06);
+      pivot.rotation.y = -1.25; // swung wide open inward!
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorHeight - 0.08, 0.08), leafMat);
+      leaf.position.set(leafW * 0.5, (doorHeight - 0.08) * 0.5 + 0.04, 0);
+      leaf.castShadow = true;
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), knobMat);
+      knob.position.set(leafW - 0.18, 1.15, 0.06);
+      pivot.add(leaf, knob);
+      this.scene.add(pivot);
+    }
+
+    // 6. Interior illumination is handled by the roving playerFillLight for fast WebGL performance!
+  }
+
   private buildIslandBase(): void {
     // Main grassy island ground (50x50m)
     const groundBody = this.world.createRigidBody(
@@ -224,20 +913,20 @@ export class PlaygroundWorld {
     innerRing.receiveShadow = true;
     this.scene.add(innerRing);
 
-    // Pathways radiating out
+    // Pathways radiating out (North to Shopping Mall, South to Beach, West to Pool, East to Bridge!)
     const pathMat = new THREE.MeshStandardMaterial({ color: '#e9dcc0', roughness: 0.85 });
-    const pathNS = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 32), pathMat);
+    const pathNS = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.06, 50), pathMat);
     pathNS.position.set(0, 0.015, 0);
     pathNS.receiveShadow = true;
     this.scene.add(pathNS);
 
-    const pathEW = new THREE.Mesh(new THREE.BoxGeometry(42, 0.06, 3.8), pathMat);
-    pathEW.position.set(4, 0.015, 0);
+    const pathEW = new THREE.Mesh(new THREE.BoxGeometry(50, 0.06, 3.8), pathMat);
+    pathEW.position.set(0, 0.015, 0);
     pathEW.receiveShadow = true;
     this.scene.add(pathEW);
 
-    // Turquoise Ocean (expanded to surround both islands!)
-    const oceanGeo = new THREE.PlaneGeometry(520, 520, 28, 28);
+    // Turquoise Ocean (expanded to surround all 8 islands!)
+    const oceanGeo = new THREE.PlaneGeometry(1520, 1520, 28, 28);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanMat = new THREE.MeshStandardMaterial({
       color: '#20b2e8',
@@ -247,27 +936,40 @@ export class PlaygroundWorld {
       opacity: 0.92
     });
     this.oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-    this.oceanMesh.position.set(34, -1.65, 0);
+    this.oceanMesh.position.set(255, -1.65, 0);
     this.scene.add(this.oceanMesh);
 
-    // Low wooden safety fences along Island 1 edges — with an OPEN GATEWAY on East (z ∈ [-3, +3]) to the Bridge!
+    // Low wooden safety fences along Island 1 edges — with OPEN GATEWAYS on East (Bridge) and South (Beach)!
     const fenceColor = '#d49a6a';
     const postColor = '#a97142';
     const edge = 24.4;
     for (let i = -22; i <= 22; i += 4) {
-      // North & South fence posts
-      this.addStaticBox(i, 0.5, -edge, 0.14, 0.5, 0.14, postColor);
-      this.addStaticBox(i, 0.5, edge, 0.14, 0.5, 0.14, postColor);
-      // West fence posts
-      this.addStaticBox(-edge, 0.5, i, 0.14, 0.5, 0.14, postColor);
+      // North fence posts (skip Shopping Mall entrance at x ∈ [-5, 5])
+      if (Math.abs(i) >= 6) {
+        this.addStaticBox(i, 0.5, -edge, 0.14, 0.5, 0.14, postColor);
+      }
+      // South fence posts (skip wide 12m beach entrance at x ∈ [-6, 6])
+      if (Math.abs(i) >= 6) {
+        this.addStaticBox(i, 0.5, edge, 0.14, 0.5, 0.14, postColor);
+      }
+      // West fence posts (skip pool entrance at z ∈ [-4, 4])
+      if (Math.abs(i) >= 4) {
+        this.addStaticBox(-edge, 0.5, i, 0.14, 0.5, 0.14, postColor);
+      }
       // East fence posts (skip bridge opening at z ∈ [-3, 3])
       if (Math.abs(i) >= 4) {
         this.addStaticBox(edge, 0.5, i, 0.14, 0.5, 0.14, postColor);
       }
     }
-    this.addStaticBox(0, 0.65, -edge, 24.4, 0.12, 0.08, fenceColor);
-    this.addStaticBox(0, 0.65, edge, 24.4, 0.12, 0.08, fenceColor);
-    this.addStaticBox(-edge, 0.65, 0, 0.08, 0.12, 24.4, fenceColor);
+    // North fence split cleanly around the Shopping Mall entrance (x ∈ [-5, 5])
+    this.addStaticBox(-14.7, 0.65, -edge, 9.7, 0.12, 0.08, fenceColor);
+    this.addStaticBox(14.7, 0.65, -edge, 9.7, 0.12, 0.08, fenceColor);
+    // South fence split cleanly around the wide beach entrance (x ∈ [-6, 6])
+    this.addStaticBox(-15.2, 0.65, edge, 9.2, 0.12, 0.08, fenceColor);
+    this.addStaticBox(15.2, 0.65, edge, 9.2, 0.12, 0.08, fenceColor);
+    // West fence split cleanly around the Deep Pool Club entrance (z ∈ [-4, 4])
+    this.addStaticBox(-edge, 0.65, -14.2, 0.08, 0.12, 10.2, fenceColor);
+    this.addStaticBox(-edge, 0.65, 14.2, 0.08, 0.12, 10.2, fenceColor);
     // East fence split cleanly around the bridge entrance
     this.addStaticBox(edge, 0.65, -13.8, 0.08, 0.12, 10.6, fenceColor);
     this.addStaticBox(edge, 0.65, 13.8, 0.08, 0.12, 10.6, fenceColor);
@@ -288,10 +990,22 @@ export class PlaygroundWorld {
   }
 
   private buildBuildings(): void {
-    // 1. Wobbly Pizza Shop (North-West)
+    // 1. Wobbly Pizza Shop (North-West — Walk-in Interior!)
     const px = -11;
     const pz = -16.5;
-    this.addStaticBox(px, 2.6, pz, 4.4, 2.6, 3.2, '#fff1e6');
+    this.addHollowBuilding({
+      x: px,
+      z: pz,
+      hx: 4.4,
+      height: 5.2,
+      hz: 3.2,
+      wallColor: '#fff1e6',
+      floorColor: '#f5d0a9',
+      doorOffsetX: -1.6,
+      doorWidth: 2.2,
+      doorHeight: 2.7,
+      doorColor: '#6b4423'
+    });
     // Roof trim
     this.addStaticBox(px, 5.4, pz, 4.7, 0.35, 3.5, '#e63946');
 
@@ -302,29 +1016,63 @@ export class PlaygroundWorld {
         new THREE.BoxGeometry(1.3, 0.16, 1.6),
         new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })
       );
-      stripe.position.set(px - 3.25 + i * 1.3, 2.9, pz + 3.9);
+      stripe.position.set(px - 3.25 + i * 1.3, 2.95, pz + 3.9);
       stripe.rotation.x = 0.25;
       stripe.castShadow = true;
       this.scene.add(stripe);
     }
 
-    // Door & Window
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 2.2, 0.12),
-      new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.7 })
-    );
-    door.position.set(px - 1.6, 1.1, pz + 3.22);
-    this.scene.add(door);
-
+    // Exterior front window
     const windowMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 1.5, 0.12),
+      new THREE.BoxGeometry(3.1, 1.5, 0.12),
       new THREE.MeshStandardMaterial({ color: '#90e0ef', roughness: 0.2, metalness: 0.1 })
     );
-    windowMesh.position.set(px + 1.3, 1.65, pz + 3.22);
+    windowMesh.position.set(px + 1.4, 1.65, pz + 3.22);
     this.scene.add(windowMesh);
 
     // Counter table outside pizza shop
-    this.addStaticBox(px + 1.3, 0.5, pz + 4.3, 1.6, 0.5, 0.65, '#f4a261');
+    this.addStaticBox(px + 1.6, 0.5, pz + 4.3, 1.5, 0.5, 0.65, '#f4a261');
+
+    // --- PIZZA SHOP INTERIOR ---
+    // Brick Pizza Oven against back-left wall with glowing orange fire!
+    this.addStaticBox(px - 2.4, 0.95, pz - 2.1, 1.15, 0.95, 0.85, '#b91c1c');
+    const ovenFire = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.72, 0.16),
+      new THREE.MeshStandardMaterial({
+        color: '#fb923c',
+        emissive: '#f97316',
+        emissiveIntensity: 1.2
+      })
+    );
+    ovenFire.position.set(px - 2.4, 1.05, pz - 1.22);
+    this.scene.add(ovenFire);
+
+    // Interior kitchen prep counter + fresh pizzas inside!
+    this.addStaticBox(px + 0.6, 0.52, pz - 2.1, 1.6, 0.52, 0.65, '#d97706');
+    this.spawnProp('pizza', px + 0.1, 1.2, pz - 2.1);
+    this.spawnProp('pizza', px + 1.1, 1.2, pz - 2.1);
+
+    // Indoor dining table + 2 sittable red pizzeria booths!
+    const pTableX = px + 2.3;
+    const pTableZ = pz + 0.6;
+    this.addStaticBox(pTableX, 0.45, pTableZ, 0.95, 0.45, 0.65, '#ffffff');
+    for (const zSide of [-1, 1]) {
+      const bz = pTableZ + zSide * 1.15;
+      this.addStaticBox(pTableX, 0.34, bz, 0.9, 0.34, 0.36, '#ef4444');
+      this.seats.push({
+        id: `pizzeria-seat-${zSide}`,
+        kind: 'stool',
+        label: 'Mesa da Pizzaria',
+        actionHint: 'Aproveite uma pizza! | C ou Espaço: Levantar',
+        maxInteractDist: 2.5,
+        dismountBoost: 5.5,
+        getPose: (outPos, outQuat, outVel) => {
+          outPos.set(pTableX, 0.86, bz);
+          outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), zSide < 0 ? Math.PI : 0);
+          outVel.set(0, 0, 0);
+        }
+      });
+    }
 
     // Giant spinning rooftop Pizza Sign!
     const pizzaGroup = new THREE.Group();
@@ -359,10 +1107,22 @@ export class PlaygroundWorld {
     this.pizzaSign = pizzaGroup;
     this.scene.add(pizzaGroup);
 
-    // 2. Colorful Toy House (North-East)
+    // 2. Colorful Toy House / Casa Colorida (North-East — Walk-in Interior!)
     const tx = 11.5;
     const tz = -16.5;
-    this.addStaticBox(tx, 2.5, tz, 4.0, 2.5, 3.2, '#a8dadc');
+    this.addHollowBuilding({
+      x: tx,
+      z: tz,
+      hx: 4.0,
+      height: 5.0,
+      hz: 3.2,
+      wallColor: '#a8dadc',
+      floorColor: '#deb887',
+      doorOffsetX: 0,
+      doorWidth: 2.2,
+      doorHeight: 2.7,
+      doorColor: '#ff595e'
+    });
     const roof = new THREE.Mesh(
       new THREE.ConeGeometry(5.8, 2.6, 4),
       new THREE.MeshStandardMaterial({ color: '#ff9f1c', roughness: 0.65 })
@@ -372,12 +1132,76 @@ export class PlaygroundWorld {
     roof.castShadow = true;
     this.scene.add(roof);
 
-    const toyDoor = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 2.2, 0.12),
-      new THREE.MeshStandardMaterial({ color: '#ff595e', roughness: 0.55 })
+    // --- TOY HOUSE INTERIOR ---
+    // Colorful living room rug
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.04, 2.4),
+      new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.9 })
     );
-    toyDoor.position.set(tx, 1.1, tz + 3.22);
-    this.scene.add(toyDoor);
+    rug.position.set(tx - 0.5, 0.09, tz + 0.1);
+    rug.receiveShadow = true;
+    this.scene.add(rug);
+
+    // Cozy Sittable Living-Room Sofa (left side)
+    const sofaX = tx - 2.7;
+    const sofaZ = tz - 0.3;
+    this.addStaticBox(sofaX, 0.35, sofaZ, 0.55, 0.35, 1.35, '#3b82f6');
+    this.addStaticBox(sofaX - 0.42, 0.72, sofaZ, 0.16, 0.45, 1.35, '#2563eb');
+    this.seats.push({
+      id: 'house-sofa',
+      kind: 'stool',
+      label: 'Sofá da Casa',
+      actionHint: 'Relaxe assistindo TV! | C ou Espaço: Levantar',
+      maxInteractDist: 2.6,
+      dismountBoost: 5.5,
+      getPose: (outPos, outQuat, outVel) => {
+        outPos.set(sofaX + 0.12, 0.88, sofaZ);
+        outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
+        outVel.set(0, 0, 0);
+      }
+    });
+
+    // Coffee table + cake & milkshake
+    this.addStaticBox(tx - 0.8, 0.28, tz - 0.3, 0.55, 0.28, 0.85, '#f59e0b');
+    this.spawnProp('cake', tx - 0.8, 0.82, tz - 0.5);
+    this.spawnProp('soda', tx - 0.8, 0.82, tz + 0.1);
+
+    // TV Stand & TV on back wall
+    this.addStaticBox(tx - 0.4, 0.4, tz - 2.55, 1.2, 0.4, 0.35, '#78350f');
+    const tv = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.95, 0.1),
+      new THREE.MeshStandardMaterial({
+        color: '#1e293b',
+        emissive: '#38bdf8',
+        emissiveIntensity: 0.35
+      })
+    );
+    tv.position.set(tx - 0.4, 1.35, tz - 2.6);
+    this.scene.add(tv);
+
+    // Cozy Sittable Bed (right side)
+    const bedX = tx + 2.4;
+    const bedZ = tz - 1.2;
+    this.addStaticBox(bedX, 0.34, bedZ, 0.95, 0.34, 1.45, '#fde047');
+    const pillow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.18, 0.48),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 })
+    );
+    pillow.position.set(bedX, 0.76, bedZ - 1.0);
+    this.scene.add(pillow);
+    this.seats.push({
+      id: 'house-bed',
+      kind: 'stool',
+      label: 'Cama da Casa',
+      actionHint: 'Descansando na cama! | C ou Espaço: Levantar',
+      maxInteractDist: 2.7,
+      dismountBoost: 6.2,
+      getPose: (outPos, outQuat, outVel) => {
+        outPos.set(bedX, 0.86, bedZ + 0.2);
+        outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+        outVel.set(0, 0, 0);
+      }
+    });
   }
 
   private buildTreesAndPropsDecor(): void {
@@ -386,12 +1210,10 @@ export class PlaygroundWorld {
     const treePositions = [
       [-20, -18],
       [-20, -6],
-      [-20, 12],
-      [-16, 19],
       [18, 18],
       [20, 4],
       [20, -12],
-      [2, -20]
+      [-5.5, -21]
     ];
 
     treePositions.forEach(([x, z], idx) => {
@@ -520,6 +1342,66 @@ export class PlaygroundWorld {
     );
     this.seesawMesh.castShadow = true;
     this.seesawMesh.receiveShadow = true;
+
+    // Add colorful seat cushions & handlebars on both ends of the seesaw!
+    const cushionMat = new THREE.MeshStandardMaterial({ color: '#ffd93b', roughness: 0.45 });
+    const handleMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.3 });
+    for (const side of [-1, 1]) {
+      const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.05), cushionMat);
+      cushion.position.set(side * 2.65, 0.18, 0);
+      cushion.castShadow = true;
+      this.seesawMesh.add(cushion);
+
+      const handlePost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), handleMat);
+      handlePost.position.set(side * 2.05, 0.4, 0);
+      const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.72, 8), handleMat);
+      handleBar.rotation.x = Math.PI / 2;
+      handleBar.position.set(side * 2.05, 0.65, 0);
+      this.seesawMesh.add(handlePost, handleBar);
+
+      const localX = side * 2.65;
+      this.seats.push({
+        id: `seesaw-${side < 0 ? 'left' : 'right'}`,
+        kind: 'seesaw',
+        label: 'Gangorra',
+        actionHint: 'W/S: Balançar para cima e para baixo | Espaço: Pular',
+        maxInteractDist: 2.9,
+        dismountBoost: 8.2,
+        onControl: (forward, _right, sprint, dt) => {
+          this.seesawBody.wakeUp();
+          // Player's weight naturally tips their side down, and W/S rocks up & down!
+          const weightTorque = -side * 12;
+          const pumpTorque = forward * (sprint ? 56 : 38) * side;
+          this.seesawBody.applyTorqueImpulse(
+            { x: 0, y: 0, z: (weightTorque + pumpTorque) * dt },
+            true
+          );
+        },
+        getPose: (outPos, outQuat, outVel) => {
+          const p = this.seesawBody.translation();
+          const r = this.seesawBody.rotation();
+          const v = this.seesawBody.linvel();
+          const av = this.seesawBody.angvel();
+          const bodyQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+
+          const rel = new THREE.Vector3(localX, 0.56, 0).applyQuaternion(bodyQuat);
+          outPos.set(p.x + rel.x, p.y + rel.y, p.z + rel.z);
+
+          // Face toward the center of the seesaw!
+          const faceYaw = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+          const faceQuat = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            faceYaw
+          );
+          outQuat.copy(bodyQuat).multiply(faceQuat);
+
+          // Linear velocity = v + omega x rel
+          const omega = new THREE.Vector3(av.x, av.y, av.z);
+          outVel.set(v.x, v.y, v.z).add(omega.cross(rel));
+        }
+      });
+    }
+
     this.scene.add(this.seesawMesh);
   }
 
@@ -940,6 +1822,34 @@ export class PlaygroundWorld {
       );
       ball.castShadow = true;
       mesh = ball;
+    } else if (kind === 'cockatiel') {
+      label = 'Calopsita';
+      colliderDesc = RAPIER.ColliderDesc.ball(0.26)
+        .setDensity(0.7)
+        .setFriction(0.6)
+        .setRestitution(0.35);
+      mesh = this.buildCockatielMesh(id);
+    } else if (kind === 'dog') {
+      label = 'Cachorro';
+      colliderDesc = RAPIER.ColliderDesc.cuboid(0.24, 0.24, 0.36)
+        .setDensity(1.0)
+        .setFriction(0.7)
+        .setRestitution(0.2);
+      mesh = this.buildDogMesh(id);
+    } else if (kind === 'cat') {
+      label = 'Gato';
+      colliderDesc = RAPIER.ColliderDesc.cuboid(0.21, 0.22, 0.32)
+        .setDensity(0.9)
+        .setFriction(0.65)
+        .setRestitution(0.25);
+      mesh = this.buildCatMesh(id);
+    } else if (kind === 'turtle') {
+      label = 'Tartaruga';
+      colliderDesc = RAPIER.ColliderDesc.cylinder(0.18, 0.32)
+        .setDensity(1.4)
+        .setFriction(0.7)
+        .setRestitution(0.15);
+      mesh = this.buildTurtleMesh(id);
     } else {
       label = 'Banquinho';
       colliderDesc = RAPIER.ColliderDesc.cylinder(0.3, 0.3)
@@ -970,7 +1880,451 @@ export class PlaygroundWorld {
       isBall
     };
     this.props.push(prop);
+
+    if (kind === 'cockatiel' || kind === 'dog' || kind === 'cat' || kind === 'turtle') {
+      const ud = mesh.userData as {
+        tail?: THREE.Object3D;
+        wingLeft?: THREE.Object3D;
+        wingRight?: THREE.Object3D;
+        head?: THREE.Object3D;
+      };
+      this.pets.push({
+        prop,
+        kind,
+        homePos: new THREE.Vector3(x, y, z),
+        roamRadius: kind === 'turtle' ? 2.6 : kind === 'cockatiel' ? 3.2 : 4.2,
+        phase: Math.random() * Math.PI * 2,
+        nextActionTime: this.elapsed + 1.0 + Math.random() * 2.0,
+        heading: Math.random() * Math.PI * 2,
+        tail: ud.tail,
+        wingLeft: ud.wingLeft,
+        wingRight: ud.wingRight,
+        head: ud.head
+      });
+    }
+
+    // Every stool is sittable! (Wobbly Bistrô & Plaza)
+    if (kind === 'stool') {
+      let stoolYaw = 0;
+      this.seats.push({
+        id: `stool-${id}`,
+        kind: 'stool',
+        label: 'Banquinho',
+        actionHint: 'A/D: Girar no banquinho | C ou Espaço: Levantar',
+        maxInteractDist: 2.35,
+        dismountBoost: 6.2,
+        isAvailable: () => {
+          const r = prop.body.rotation();
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(
+            new THREE.Quaternion(r.x, r.y, r.z, r.w)
+          );
+          return up.y > 0.65;
+        },
+        onEnter: (entryYaw) => {
+          stoolYaw = entryYaw;
+        },
+        onControl: (_forward, right, _sprint, dt) => {
+          stoolYaw -= right * dt * 2.4;
+          // Keep stool gently stabilized while seated
+          prop.body.setLinvel({ x: 0, y: prop.body.linvel().y, z: 0 }, true);
+          prop.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        },
+        getPose: (outPos, outQuat, outVel) => {
+          const p = prop.body.translation();
+          const v = prop.body.linvel();
+          outPos.set(p.x, p.y + 0.62, p.z);
+          outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), stoolYaw);
+          outVel.set(v.x, v.y, v.z);
+        }
+      });
+    }
+
     return prop;
+  }
+
+  private buildCockatielMesh(variant: number): THREE.Group {
+    const group = new THREE.Group();
+    const isLutino = variant % 2 === 0;
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: isLutino ? '#fef08a' : '#cbd5e1',
+      roughness: 0.5
+    });
+    const headMat = new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.45 });
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: isLutino ? '#ffffff' : '#64748b',
+      roughness: 0.55
+    });
+    const cheekMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.45 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.4 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2 });
+
+    // Plump oval bird body
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), bodyMat);
+    body.scale.set(0.92, 1.12, 1.18);
+    body.castShadow = true;
+    group.add(body);
+
+    // Cute head with iconic cockatiel yellow crest (topete!) & orange cheeks!
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.2, -0.09);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), headMat);
+    head.castShadow = true;
+    headGroup.add(head);
+
+    // Signature curved yellow crest feathers!
+    for (let i = 0; i < 3; i++) {
+      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14 - i * 0.02, 6), headMat);
+      feather.position.set(0, 0.14 + i * 0.01, -0.01 + i * 0.03);
+      feather.rotation.x = -0.35 - i * 0.18;
+      headGroup.add(feather);
+    }
+
+    // Orange cheek patches + eyes
+    for (const side of [-1, 1]) {
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), cheekMat);
+      cheek.scale.set(0.4, 1, 1);
+      cheek.position.set(side * 0.115, -0.02, -0.04);
+      headGroup.add(cheek);
+
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), eyeMat);
+      eye.position.set(side * 0.095, 0.035, -0.085);
+      headGroup.add(eye);
+    }
+
+    // Curved beak
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.085, 6), beakMat);
+    beak.rotation.x = -Math.PI / 2 - 0.3;
+    beak.position.set(0, -0.01, -0.14);
+    headGroup.add(beak);
+    group.add(headGroup);
+
+    // Flapping wings
+    const wingLeft = new THREE.Group();
+    wingLeft.position.set(-0.15, 0.04, 0.02);
+    const wMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.28), wingMat);
+    wMeshL.position.set(-0.04, -0.04, 0.05);
+    wMeshL.castShadow = true;
+    wingLeft.add(wMeshL);
+
+    const wingRight = new THREE.Group();
+    wingRight.position.set(0.15, 0.04, 0.02);
+    const wMeshR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.28), wingMat);
+    wMeshR.position.set(0.04, -0.04, 0.05);
+    wMeshR.castShadow = true;
+    wingRight.add(wMeshR);
+    group.add(wingLeft, wingRight);
+
+    // Long slender tail
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.34), wingMat);
+    tail.position.set(0, -0.08, 0.28);
+    tail.rotation.x = -0.35;
+    group.add(tail);
+
+    // Tiny feet
+    const footMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.6 });
+    for (const side of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.08), footMat);
+      foot.position.set(side * 0.065, -0.21, -0.02);
+      group.add(foot);
+    }
+
+    group.userData = { head: headGroup, wingLeft, wingRight, tail };
+    return group;
+  }
+
+  private buildDogMesh(variant: number): THREE.Group {
+    const group = new THREE.Group();
+    const furColors = ['#e9a85b', '#d97706', '#f5deb3', '#a16207'];
+    const furMat = new THREE.MeshStandardMaterial({
+      color: furColors[variant % furColors.length],
+      roughness: 0.65
+    });
+    const earMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.7 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.4 });
+    const noseMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2 });
+
+    // Body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.56), furMat);
+    body.position.y = 0.04;
+    body.castShadow = true;
+    group.add(body);
+
+    // Collar + golden tag
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.06, 12), collarMat);
+    collar.position.set(0, 0.15, -0.22);
+    collar.rotation.x = 0.35;
+    group.add(collar);
+
+    // Head + snout + floppy ears
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.26, -0.27);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.28), furMat);
+    head.castShadow = true;
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.16), furMat);
+    snout.position.set(0, -0.05, -0.18);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), noseMat);
+    nose.position.set(0, -0.01, -0.26);
+    const tongue = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.08, 0.03),
+      new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.5 })
+    );
+    tongue.position.set(0, -0.11, -0.22);
+    headGroup.add(head, snout, nose, tongue);
+
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), noseMat);
+      eye.position.set(side * 0.08, 0.04, -0.145);
+      headGroup.add(eye);
+
+      // Cute floppy ears
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.19, 0.12), earMat);
+      ear.position.set(side * 0.17, -0.02, -0.02);
+      ear.rotation.z = side * 0.18;
+      headGroup.add(ear);
+    }
+    group.add(headGroup);
+
+    // 4 cute legs
+    for (const sx of [-0.12, 0.12]) {
+      for (const sz of [-0.18, 0.18]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.22, 8), furMat);
+        leg.position.set(sx, -0.14, sz);
+        leg.castShadow = true;
+        group.add(leg);
+      }
+    }
+
+    // Wagging tail pivot!
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.13, 0.28);
+    const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.26, 8), earMat);
+    tailMesh.position.set(0, 0.1, 0.06);
+    tailMesh.rotation.x = 0.55;
+    tailPivot.add(tailMesh);
+    group.add(tailPivot);
+
+    group.userData = { head: headGroup, tail: tailPivot };
+    return group;
+  }
+
+  private buildCatMesh(variant: number): THREE.Group {
+    const group = new THREE.Group();
+    const catColors = ['#fb923c', '#f8fafc', '#475569', '#fde68a'];
+    const furMat = new THREE.MeshStandardMaterial({
+      color: catColors[variant % catColors.length],
+      roughness: 0.6
+    });
+    const accentMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 });
+    const pinkMat = new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.4 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.2 });
+    const pupilMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2 });
+
+    // Sleek body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.48), furMat);
+    body.position.y = 0.02;
+    body.castShadow = true;
+    group.add(body);
+
+    // Head + pointy ears + whiskers
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.22, -0.24);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), furMat);
+    head.scale.set(1.08, 0.92, 0.95);
+    head.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), pinkMat);
+    nose.position.set(0, -0.02, -0.155);
+    headGroup.add(head, nose);
+
+    for (const side of [-1, 1]) {
+      // Pointy cat ears
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), furMat);
+      ear.position.set(side * 0.1, 0.14, -0.01);
+      ear.rotation.z = -side * 0.2;
+      headGroup.add(ear);
+
+      // Bright green eyes
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+      eye.position.set(side * 0.068, 0.03, -0.13);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 6), pupilMat);
+      pupil.position.set(side * 0.068, 0.03, -0.156);
+      headGroup.add(eye, pupil);
+
+      // Cute whiskers
+      const whisker = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.01, 0.01), accentMat);
+      whisker.position.set(side * 0.12, -0.03, -0.14);
+      headGroup.add(whisker);
+    }
+    group.add(headGroup);
+
+    // 4 slender paws
+    for (const sx of [-0.1, 0.1]) {
+      for (const sz of [-0.16, 0.16]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.2, 8), accentMat);
+        leg.position.set(sx, -0.13, sz);
+        leg.castShadow = true;
+        group.add(leg);
+      }
+    }
+
+    // Tall swaying curved tail
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.1, 0.23);
+    const tail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.32, 8), furMat);
+    tail1.position.set(0, 0.15, 0.04);
+    tail1.rotation.x = 0.25;
+    tailPivot.add(tail1);
+    group.add(tailPivot);
+
+    group.userData = { head: headGroup, tail: tailPivot };
+    return group;
+  }
+
+  private buildTurtleMesh(variant: number): THREE.Group {
+    const group = new THREE.Group();
+    const shellColors = ['#15803d', '#0f766e'];
+    const shellMat = new THREE.MeshStandardMaterial({
+      color: shellColors[variant % shellColors.length],
+      roughness: 0.45,
+      flatShading: true
+    });
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.6 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#84cc16', roughness: 0.55 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2 });
+
+    // Domed turtle shell + yellow rim
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      shellMat
+    );
+    shell.scale.set(0.95, 0.82, 1.12);
+    shell.position.y = -0.04;
+    shell.castShadow = true;
+    const belly = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.26, 0.08, 12), rimMat);
+    belly.position.y = -0.08;
+    group.add(shell, belly);
+
+    // Cute round turtle head poking out forward
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.01, -0.34);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), skinMat);
+    head.scale.set(0.95, 0.88, 1.15);
+    head.castShadow = true;
+    headGroup.add(head);
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), eyeMat);
+      eye.position.set(side * 0.068, 0.03, -0.075);
+      headGroup.add(eye);
+    }
+    group.add(headGroup);
+
+    // 4 cute little stubby legs/flippers
+    for (const sx of [-0.24, 0.24]) {
+      for (const sz of [-0.18, 0.18]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.15), skinMat);
+        leg.position.set(sx, -0.12, sz);
+        leg.castShadow = true;
+        group.add(leg);
+      }
+    }
+
+    // Tiny tail
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 6), skinMat);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.set(0, -0.07, 0.34);
+    group.add(tail);
+
+    group.userData = { head: headGroup, tail };
+    return group;
+  }
+
+  private updatePets(dt: number, character: WobblyCharacter): void {
+    const held = new Set(character.getHeldProps());
+
+    for (const pet of this.pets) {
+      const t = this.elapsed + pet.phase;
+      // 1. Procedural animations (always alive even when held in your arms!)
+      if (pet.kind === 'dog' && pet.tail) {
+        pet.tail.rotation.z = Math.sin(t * 14) * 0.55;
+      } else if (pet.kind === 'cat' && pet.tail) {
+        pet.tail.rotation.z = Math.sin(t * 3.8) * 0.38;
+      } else if (pet.kind === 'cockatiel') {
+        const flap = held.has(pet.prop) ? Math.sin(t * 18) * 0.75 : Math.sin(t * 9) * 0.25;
+        if (pet.wingLeft) pet.wingLeft.rotation.z = Math.abs(flap);
+        if (pet.wingRight) pet.wingRight.rotation.z = -Math.abs(flap);
+        if (pet.head) pet.head.rotation.y = Math.sin(t * 3.2) * 0.28;
+      } else if (pet.kind === 'turtle' && pet.head) {
+        pet.head.position.z = -0.32 + Math.sin(t * 2.2) * 0.03;
+      }
+
+      if (held.has(pet.prop)) continue;
+
+      // 2. Keep pet gently upright when roaming freely
+      const r = pet.prop.body.rotation();
+      const curQ = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+      const desiredQ = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        pet.heading
+      );
+      const errQ = desiredQ.clone().multiply(curQ.invert());
+      if (errQ.w < 0) {
+        errQ.x = -errQ.x;
+        errQ.y = -errQ.y;
+        errQ.z = -errQ.z;
+        errQ.w = -errQ.w;
+      }
+      const sinHalf = Math.hypot(errQ.x, errQ.y, errQ.z);
+      if (sinHalf > 0.01) {
+        const angle = 2 * Math.atan2(sinHalf, errQ.w);
+        const av = pet.prop.body.angvel();
+        const k = 4.5 * pet.prop.mass;
+        const d = 1.2 * pet.prop.mass;
+        pet.prop.body.applyTorqueImpulse(
+          {
+            x: ((errQ.x / sinHalf) * angle * k - av.x * d) * dt,
+            y: ((errQ.y / sinHalf) * angle * k - av.y * d) * dt,
+            z: ((errQ.z / sinHalf) * angle * k - av.z * d) * dt
+          },
+          true
+        );
+      }
+
+      // 3. Cute periodic roaming hop / flutter / waddle inside their habitat!
+      if (this.elapsed >= pet.nextActionTime) {
+        const p = pet.prop.body.translation();
+        const dx = pet.homePos.x - p.x;
+        const dz = pet.homePos.z - p.z;
+        const distFromHome = Math.hypot(dx, dz);
+
+        if (distFromHome > pet.roamRadius) {
+          // Turn back toward home area
+          pet.heading = Math.atan2(-dx, -dz) + (Math.random() - 0.5) * 0.6;
+        } else {
+          pet.heading += (Math.random() - 0.5) * 1.8;
+        }
+
+        const fwdX = -Math.sin(pet.heading);
+        const fwdZ = -Math.cos(pet.heading);
+        const m = pet.prop.body.mass();
+
+        if (pet.kind === 'cockatiel') {
+          // Playful little flutter hop!
+          pet.prop.body.applyImpulse({ x: fwdX * 1.6 * m, y: 3.4 * m, z: fwdZ * 1.6 * m }, true);
+          pet.nextActionTime = this.elapsed + 1.6 + Math.random() * 2.2;
+        } else if (pet.kind === 'dog') {
+          // Energetic puppy hop!
+          pet.prop.body.applyImpulse({ x: fwdX * 2.4 * m, y: 2.2 * m, z: fwdZ * 2.4 * m }, true);
+          pet.nextActionTime = this.elapsed + 1.4 + Math.random() * 1.8;
+        } else if (pet.kind === 'cat') {
+          // Graceful little prowl!
+          pet.prop.body.applyImpulse({ x: fwdX * 1.8 * m, y: 1.4 * m, z: fwdZ * 1.8 * m }, true);
+          pet.nextActionTime = this.elapsed + 2.2 + Math.random() * 2.5;
+        } else {
+          // Slow adorable turtle waddle!
+          pet.prop.body.applyImpulse({ x: fwdX * 0.9 * m, y: 0.4 * m, z: fwdZ * 0.9 * m }, true);
+          pet.nextActionTime = this.elapsed + 2.6 + Math.random() * 2.4;
+        }
+      }
+    }
   }
 
   private spawnInitialProps(): void {
@@ -1040,7 +2394,11 @@ export class PlaygroundWorld {
       'stool',
       'burger',
       'cake',
-      'soda'
+      'soda',
+      'cockatiel',
+      'dog',
+      'cat',
+      'turtle'
     ];
     const chosen = kind ?? kinds[Math.floor(Math.random() * kinds.length)];
     const spawnPos = pos
@@ -1097,7 +2455,13 @@ export class PlaygroundWorld {
     }
   }
 
-  public update(dt: number, character: WobblyCharacter): void {
+  public update(
+    dt: number,
+    character: WobblyCharacter,
+    swimUpHeld = false,
+    diveDownHeld = false,
+    rocketDownHeld = false
+  ): void {
     this.elapsed += dt;
 
     // 1. Rotate kinematic sweeper bar
@@ -1126,7 +2490,12 @@ export class PlaygroundWorld {
       const rel = new THREE.Vector3(dxS, 0, dzS);
       const along = rel.dot(barDir);
       const perpVec = rel.clone().addScaledVector(barDir, -along);
-      if (Math.abs(along) < 3.6 && perpVec.length() < 0.55 && !character.isRagdolled) {
+      if (
+        Math.abs(along) < 3.6 &&
+        perpVec.length() < 0.55 &&
+        !character.isRagdolled &&
+        !character.seatedOn
+      ) {
         const tangent = new THREE.Vector3(-dzS, 0.45, dxS).normalize();
         const m = character.torsoBody.mass();
         character.triggerKnockdown(1.5);
@@ -1144,14 +2513,16 @@ export class PlaygroundWorld {
     this.seesawMesh.quaternion.set(sRot.x, sRot.y, sRot.z, sRot.w);
 
     // 3. Trampoline bounce check for character
-    const distTramp = Math.hypot(
-      charPos.x - this.trampolineCenter.x,
-      charPos.z - this.trampolineCenter.z
-    );
-    if (distTramp < this.trampolineRadius && charPos.y < 1.55 && charPos.y > 0.35) {
-      const v = character.torsoBody.linvel();
-      if (v.y < 3.0) {
-        character.launchUpward(15.5);
+    if (!character.seatedOn) {
+      const distTramp = Math.hypot(
+        charPos.x - this.trampolineCenter.x,
+        charPos.z - this.trampolineCenter.z
+      );
+      if (distTramp < this.trampolineRadius && charPos.y < 1.55 && charPos.y > 0.35) {
+        const v = character.torsoBody.linvel();
+        if (v.y < 3.0) {
+          character.launchUpward(15.5);
+        }
       }
     }
 
@@ -1201,13 +2572,160 @@ export class PlaygroundWorld {
       }
     }
 
-    // 5. Ambient animations + Second Island rides + dynamic shadow following
+    // 5. Ambient animations + Island 2 & 3 updates + Pets AI + dynamic shadow following
+    this.updatePets(dt, character);
     if (this.secondIsland) {
       this.secondIsland.update(dt);
+    }
+    if (this.thirdIsland) {
+      this.thirdIsland.update(dt);
+    }
+    if (this.beachZone) {
+      this.beachZone.update(dt, character);
+    }
+    if (this.skyParkour) {
+      this.skyParkour.update(dt, character);
+    }
+    if (this.deepPool) {
+      this.isSwimmingInPool = this.deepPool.update(
+        dt,
+        character,
+        this.props,
+        swimUpHeld,
+        diveDownHeld
+      );
+    }
+    if (this.shoppingMall) {
+      this.shoppingMall.update(dt, character, (amount) => {
+        this.onCoinCollected?.(amount);
+      });
+    }
+    if (this.dinoIsland) {
+      this.dinoIsland.update(dt, character, this.props);
+    }
+    if (this.tribalIsland) {
+      this.tribalIsland.update(dt, character);
+    }
+    if (this.egyptIsland) {
+      this.egyptIsland.update(dt, character, (amount) => {
+        this.onCoinCollected?.(amount);
+      });
+    }
+    if (this.gardenMazeIsland) {
+      this.gardenMazeIsland.update(dt, character, (amount) => {
+        this.onCoinCollected?.(amount);
+      });
+    }
+    if (this.miningCaveIsland) {
+      this.miningCaveIsland.update(dt, character);
+    }
+    // 60s Day -> 60s Night cycle (120s full cycle, with smooth 6s sunset/sunrise transitions!)
+    const cycleT = this.elapsed % 120;
+    let nightFactor = 0;
+    let sunsetFactor = 0;
+    if (cycleT >= 54 && cycleT < 60) {
+      // Sunset transition (54s..60s)
+      const t = (cycleT - 54) / 6;
+      nightFactor = t;
+      sunsetFactor = Math.sin(t * Math.PI);
+    } else if (cycleT >= 60 && cycleT < 114) {
+      // Full starry night (60s..114s)
+      nightFactor = 1;
+    } else if (cycleT >= 114) {
+      // Sunrise transition (114s..120s)
+      const t = (cycleT - 114) / 6;
+      nightFactor = 1 - t;
+      sunsetFactor = Math.sin(t * Math.PI);
+    }
+
+    const nowNight = nightFactor > 0.55;
+    if (nowNight !== this.isNight) {
+      this.isNight = nowNight;
+      this.onDayNightChange?.(nowNight);
+    }
+
+    if (this.hemiLight) {
+      this.hemiLight.intensity = THREE.MathUtils.lerp(0.85, 0.36, nightFactor);
+    }
+    if (this.sunLight) {
+      this.sunLight.intensity = THREE.MathUtils.lerp(1.45, 0.55, nightFactor);
+      const dayCol = new THREE.Color('#fff8e6');
+      const sunsetCol = new THREE.Color('#ff8a4c');
+      const moonCol = new THREE.Color('#93c5fd');
+      this.sunLight.color.copy(dayCol).lerp(moonCol, nightFactor).lerp(sunsetCol, sunsetFactor * 0.75);
+    }
+
+    if (this.solarSystem) {
+      this.solarSystem.setVerticalInputs(swimUpHeld, rocketDownHeld);
+      this.solarSystem.update(dt, character, nightFactor, sunsetFactor);
+    }
+    if (this.churchBuilding) {
+      this.churchBuilding.update(dt, character);
+    }
+    if (this.highwayChallenge) {
+      this.highwayChallenge.update(dt, character);
+    }
+    if (this.mansionAndPorsche) {
+      this.mansionAndPorsche.update(dt, character);
+    }
+    if (this.chocolateFactory) {
+      this.chocolateFactory.update(dt);
+    }
+    if (this.beachParkIsland) {
+      this.beachParkIsland.update(dt, character);
+    }
+    if (this.zooIsland) {
+      this.zooIsland.update(dt);
+    }
+    if (this.schoolIsland) {
+      this.schoolIsland.update(dt);
+    }
+    if (this.ziplineIsland) {
+      this.ziplineIsland.update(dt);
+    }
+    if (this.cableCarIsland) {
+      this.cableCarIsland.update(dt);
+    }
+    if (this.dinoParkIsland) {
+      this.dinoParkIsland.update(dt);
+    }
+    if (this.airportIsland) {
+      this.airportIsland.setVerticalInputs(swimUpHeld, rocketDownHeld);
+      this.airportIsland.update(dt);
+    }
+    if (this.condoIsland) {
+      this.condoIsland.update(dt);
+    }
+    if (this.worldCupStadium) {
+      this.worldCupStadium.update(dt, character);
+    }
+    if (this.fishingLake) {
+      this.fishingLake.update(dt, character);
+    }
+    if (this.specialtyShopsIsland) {
+      this.specialtyShopsIsland.update(dt);
+    }
+    if (this.gasStation) {
+      this.gasStation.update(dt);
+    }
+    if (this.raceTrackIsland) {
+      this.raceTrackIsland.update(dt, character);
+    }
+    if (this.meteorShower) {
+      this.meteorShower.update(dt, character);
+    }
+    if (this.weatherSystem) {
+      this.weatherSystem.update(dt, character);
+    }
+    if (this.petFollowers) {
+      this.petFollowers.update(dt, character);
     }
     if (this.sunLight) {
       this.sunLight.position.set(charPos.x + 22, 34, charPos.z + 18);
       this.sunLight.target.position.set(charPos.x, 0, charPos.z);
+    }
+    if (this.playerFillLight) {
+      this.playerFillLight.position.set(charPos.x, charPos.y + 2.8, charPos.z);
     }
     if (this.pizzaSign) {
       this.pizzaSign.rotation.y += dt * 0.9;
@@ -1215,7 +2733,7 @@ export class PlaygroundWorld {
     this.oceanMesh.position.y = -1.65 + Math.sin(this.elapsed * 1.4) * 0.08;
     for (let i = 0; i < this.clouds.length; i++) {
       this.clouds[i].position.x += dt * (0.35 + (i % 3) * 0.15);
-      if (this.clouds[i].position.x > 115) {
+      if (this.clouds[i].position.x > 750) {
         this.clouds[i].position.x = -42;
       }
     }

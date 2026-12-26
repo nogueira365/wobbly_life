@@ -15,7 +15,11 @@ export type PropKind =
   | 'cake'
   | 'soda'
   | 'can'
-  | 'pitball';
+  | 'pitball'
+  | 'cockatiel'
+  | 'dog'
+  | 'cat'
+  | 'turtle';
 
 export interface GrabbableProp {
   id: number;
@@ -30,7 +34,78 @@ export interface GrabbableProp {
   lastScoredTime?: number;
 }
 
-export type IslandZone = 'plaza' | 'bridge' | 'amusement';
+export type IslandZone =
+  | 'plaza'
+  | 'bridge'
+  | 'amusement'
+  | 'petbridge'
+  | 'petshop'
+  | 'dinobridge'
+  | 'dino'
+  | 'tribalbridge'
+  | 'tribal'
+  | 'egyptbridge'
+  | 'egypt'
+  | 'gardenbridge'
+  | 'garden'
+  | 'minebridge'
+  | 'mine'
+  | 'schoolbridge'
+  | 'school'
+  | 'ziplinebridge'
+  | 'zipline'
+  | 'cablecarbridge'
+  | 'cablecar'
+  | 'beach'
+  | 'pool'
+  | 'mall'
+  | 'mansion'
+  | 'chocolate'
+  | 'highway'
+  | 'beachpark'
+  | 'zoo'
+  | 'dinopark'
+  | 'airport'
+  | 'condo'
+  | 'stadium'
+  | 'fishinglake'
+  | 'shops'
+  | 'gasstation'
+  | 'racetrack'
+  | 'space'
+  | 'moon'
+  | 'mars'
+  | 'jupiter'
+  | 'saturn'
+  | 'neptune';
+
+export interface ShopItem {
+  id: string;
+  label: string;
+  price: number;
+  pos: THREE.Vector3;
+  kind: 'prop' | 'hat';
+  propKinds?: PropKind[];
+  hatId?: HatType;
+}
+
+export type SeatKind = 'swing' | 'carousel' | 'ferris' | 'seesaw' | 'slide' | 'stool' | 'rocket';
+
+export interface RideSeat {
+  id: string;
+  kind: SeatKind;
+  label: string;
+  actionHint: string;
+  maxInteractDist?: number;
+  getPose: (outPos: THREE.Vector3, outQuat: THREE.Quaternion, outVel: THREE.Vector3) => void;
+  onEnter?: (entryYaw: number) => void;
+  onExit?: () => void;
+  /** Returns true if the ride wants the character to auto-dismount (e.g. end of slide) */
+  onControl?: (forward: number, right: number, sprint: boolean, dt: number) => boolean | void;
+  dismountBoost?: number;
+  disableSpaceExit?: boolean;
+  isAvailable?: () => boolean;
+}
 
 export type HatType = 'none' | 'tophat' | 'chef' | 'crown' | 'propeller' | 'cap';
 
