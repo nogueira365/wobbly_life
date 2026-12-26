@@ -253,6 +253,10 @@ export class SolarSystem {
           this.rocketPos.y = 44.35;
           if (this.rocketVel.y < 0) this.rocketVel.y = 0;
         }
+        if (Math.abs(this.rocketPos.x - 34) < 13.5 && Math.abs(this.rocketPos.z + 14.5) < 13.5 && this.rocketPos.y < 38.3 && this.rocketPos.y > 35.0) {
+          this.rocketPos.y = 38.35;
+          if (this.rocketVel.y < 0) this.rocketVel.y = 0;
+        }
         for (const p of this.planets) {
           const distXZ = Math.hypot(this.rocketPos.x - p.center.x, this.rocketPos.z - p.center.z);
           if (
@@ -429,6 +433,10 @@ export class SolarSystem {
         // Land cleanly on top of Sky Cockatiel Island (y = 44m) or any walkable planet in the Solar System!
         if (Math.abs(this.flyCarPos.x) < 13.5 && Math.abs(this.flyCarPos.z) < 13.5 && this.flyCarPos.y < 44.2 && this.flyCarPos.y > 41.0) {
           this.flyCarPos.y = 44.05;
+          if (this.flyCarVel.y < 0) this.flyCarVel.y = 0;
+        }
+        if (Math.abs(this.flyCarPos.x - 34) < 13.5 && Math.abs(this.flyCarPos.z + 14.5) < 13.5 && this.flyCarPos.y < 38.2 && this.flyCarPos.y > 35.0) {
+          this.flyCarPos.y = 38.05;
           if (this.flyCarVel.y < 0) this.flyCarVel.y = 0;
         }
         for (const p of this.planets) {

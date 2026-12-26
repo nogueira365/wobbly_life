@@ -34,6 +34,7 @@ import { SpecialtyShopsIsland } from './SpecialtyShopsIsland';
 import { GasStation } from './GasStation';
 import { RaceTrackIsland } from './RaceTrackIsland';
 import { SkyCockatielIsland } from './SkyCockatielIsland';
+import { SkyBudgieIsland } from './SkyBudgieIsland';
 import { GrabbableProp, IslandZone, PropKind, RideSeat, ShopItem } from './types';
 import {
   COLLISION_GROUP_PROP,
@@ -113,6 +114,7 @@ export class PlaygroundWorld {
   private gasStation!: GasStation;
   private raceTrackIsland!: RaceTrackIsland;
   private skyCockatielIsland!: SkyCockatielIsland;
+  private skyBudgieIsland!: SkyBudgieIsland;
   private meteorShower!: MeteorShower;
   private weatherSystem!: WeatherSystem;
   private petFollowers!: PetFollowers;
@@ -467,6 +469,14 @@ export class PlaygroundWorld {
     });
     this.seats.push(...this.skyCockatielIsland.seats);
 
+    // Tall Sky Staircase & Floating Australian Parakeet (Periquito Australiano) Island at (34, 38, -14.5)!
+    this.skyBudgieIsland = new SkyBudgieIsland(this.world, this.scene, {
+      addStaticBox: this.addStaticBox.bind(this),
+      addHollowBuilding: this.addHollowBuilding.bind(this),
+      spawnProp: this.spawnProp.bind(this)
+    });
+    this.seats.push(...this.skyBudgieIsland.seats);
+
     // Map-wide fiery Meteor Shower across the entire sky!
     this.meteorShower = new MeteorShower(this.scene, this.audio);
 
@@ -613,6 +623,7 @@ export class PlaygroundWorld {
       if (spaceZone) return spaceZone;
     }
     if (y >= 42.5 && y <= 57.5 && Math.abs(x) <= 14.0 && Math.abs(z) <= 14.0) return 'skycockatiels';
+    if (y >= 36.5 && y <= 55.0 && Math.abs(x - 34) <= 14.0 && Math.abs(z + 14.5) <= 14.0) return 'skybudgies';
     if (z <= -54.5 && x >= -39.0 && x <= 39.0) return 'stadium';
     if (z < -15.5 && x <= -56.5) return 'condo';
     if (z < -24.8 && x < -20.2 && x > -56.5) return 'mansion';
@@ -2724,6 +2735,9 @@ export class PlaygroundWorld {
     }
     if (this.skyCockatielIsland) {
       this.skyCockatielIsland.update(dt);
+    }
+    if (this.skyBudgieIsland) {
+      this.skyBudgieIsland.update(dt);
     }
     if (this.meteorShower) {
       this.meteorShower.update(dt, character);

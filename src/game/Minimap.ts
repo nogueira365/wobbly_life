@@ -54,6 +54,7 @@ export class Minimap {
     { x: 82, z: -46, w: 44, h: 36, color: '#0284c7', label: '🎣' },     // Interactive Fishing Lake!
     { x: 68, z: 43, w: 44, h: 36, color: '#334155', label: '🛣️' },      // Highway Challenge
     { x: 35, z: 35, w: 22, h: 20, color: '#16a34a', label: '⛽' },      // Gas Station & 10-Coin Calibrator!
+    { x: 34, z: -14.5, w: 14, h: 14, color: '#22c55e', label: '🪜' },   // Tall Sky Staircase -> Australian Parakeets!
     { x: 136, z: 59, w: 54, h: 52, color: '#22d3ee', label: '🌊' },     // Beach Park Waterpark Island!
     { x: 204, z: 29, w: 7, h: 8, color: '#cbd5e1' },                     // Shops Avenue Bridge
     { x: 204, z: 53, w: 60, h: 40, color: '#ec4899', label: '🏪' },     // 3D Print, Car & Phone Case Shops!

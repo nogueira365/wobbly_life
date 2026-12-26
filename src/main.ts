@@ -915,6 +915,10 @@ async function bootstrap() {
         zoneIconEl.textContent = '🦜';
         zoneNameEl.textContent = 'Ilha no Céu das 30 Calopsitas';
         showToast('☁️🦜 Bem-vindo à Ilha no Céu com 30 Calopsitas, 2 Poltronas e 1 Planta!');
+      } else if (zone === 'skybudgies') {
+        zoneIconEl.textContent = '🦜';
+        zoneNameEl.textContent = 'Ilha dos Periquitos Australianos no Céu';
+        showToast('🪜🦜 Bem-vindo à Ilha no Céu dos Periquitos Australianos!');
       } else if (zone === 'mansion') {
         zoneIconEl.textContent = '🏰';
         zoneNameEl.textContent = 'Sua Mansão Gigante & Porsche';

@@ -155,9 +155,11 @@ export class SecondIsland {
       this.scene.add(plank);
     }
 
-    // Bridge side safety guardrails (solid physics colliders!)
+    // Bridge side safety guardrails (solid physics colliders! Open 4.4m gap on North rail at x ∈ [31.8, 36.2] for Sky Budgie Stairs!)
+    this.helpers.addStaticBox(28.3, 1.05, -2.55, 3.5, 0.42, 0.12, '#e63946');
+    this.helpers.addStaticBox(39.7, 1.05, -2.55, 3.5, 0.42, 0.12, '#e63946');
+    this.helpers.addStaticBox(34.0, 1.05, 2.55, 9.2, 0.42, 0.12, '#e63946');
     for (const side of [-2.55, 2.55]) {
-      this.helpers.addStaticBox(34.0, 1.05, side, 9.2, 0.42, 0.12, '#e63946');
       // Wooden support posts into the ocean
       for (const px of [26.5, 31.5, 36.5, 41.5]) {
         const pillar = new THREE.Mesh(
