@@ -162,7 +162,9 @@ export class EgyptIsland {
     const minZ = -24.4;
     const maxZ = 24.4;
 
-    this.helpers.addStaticBox(cx, 0.65, minZ, 24.4, 0.14, 0.1, fenceColor);
+    // North fence split around Monster Island gateway (x ∈ [320.5, 327.5])!
+    this.helpers.addStaticBox(318.0, 0.65, minZ, 2.5, 0.14, 0.1, fenceColor);
+    this.helpers.addStaticBox(346.0, 0.65, minZ, 18.4, 0.14, 0.1, fenceColor);
     this.helpers.addStaticBox(cx, 0.65, maxZ, 24.4, 0.14, 0.1, fenceColor);
     // East fence split around Flower Bridge gateway (z = -24.4..-3.2 and z = 3.2..24.4)
     this.helpers.addStaticBox(maxX, 0.65, -13.8, 0.1, 0.14, 10.6, fenceColor);
@@ -170,8 +172,17 @@ export class EgyptIsland {
     this.helpers.addStaticBox(minX, 0.65, -13.8, 0.1, 0.14, 10.6, fenceColor);
     this.helpers.addStaticBox(minX, 0.65, 13.8, 0.1, 0.14, 10.6, fenceColor);
 
+    const monsterPath = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.06, 23),
+      new THREE.MeshStandardMaterial({ color: '#4c1d95', roughness: 0.9 })
+    );
+    monsterPath.position.set(324, 0.025, -13.0);
+    this.scene.add(monsterPath);
+
     for (let i = -22; i <= 22; i += 4) {
-      this.helpers.addStaticBox(cx + i, 0.55, minZ, 0.16, 0.55, 0.16, postColor);
+      if (cx + i < 320.5 || cx + i > 327.5) {
+        this.helpers.addStaticBox(cx + i, 0.55, minZ, 0.16, 0.55, 0.16, postColor);
+      }
       this.helpers.addStaticBox(cx + i, 0.55, maxZ, 0.16, 0.55, 0.16, postColor);
       if (Math.abs(i) >= 4) {
         this.helpers.addStaticBox(maxX, 0.55, i, 0.16, 0.55, 0.16, postColor);

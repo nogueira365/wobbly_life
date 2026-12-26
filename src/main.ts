@@ -955,6 +955,10 @@ async function bootstrap() {
         zoneIconEl.textContent = '🚇';
         zoneNameEl.textContent = 'Parque dos Dinossauros & Metrô';
         showToast('🦕 Bem-vindo ao Parque dos Dinossauros! Aperte C no Metrô para viajar entre as estações!');
+      } else if (zone === 'monsters') {
+        zoneIconEl.textContent = '👾';
+        zoneNameEl.textContent = 'Ilha dos Monstros';
+        showToast('👾 Bem-vindo à Ilha dos Monstros! Aperte F para derrotar os monstros e ganhar moedas!');
       } else if (zone === 'highway') {
         zoneIconEl.textContent = '🛣️';
         zoneNameEl.textContent = 'Desafio da Estrada Maluca';
@@ -1131,6 +1135,9 @@ async function bootstrap() {
           tbtnAction.classList.remove('hidden');
         } else if (zone === 'mine') {
           tbtnAction.textContent = '⛏️ Minerar / Bater';
+          tbtnAction.classList.remove('hidden');
+        } else if (zone === 'monsters') {
+          tbtnAction.textContent = '⚔️ Atacar Monstro';
           tbtnAction.classList.remove('hidden');
         } else if (battle && battle.active && !battle.defeated) {
           tbtnAction.textContent = '⚔️ Atacar T-Rex';

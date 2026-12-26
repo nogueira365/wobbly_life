@@ -35,6 +35,7 @@ import { GasStation } from './GasStation';
 import { RaceTrackIsland } from './RaceTrackIsland';
 import { SkyCockatielIsland } from './SkyCockatielIsland';
 import { SkyBudgieIsland } from './SkyBudgieIsland';
+import { MonsterIsland } from './MonsterIsland';
 import { GrabbableProp, IslandZone, PropKind, RideSeat, ShopItem } from './types';
 import {
   COLLISION_GROUP_PROP,
@@ -115,6 +116,7 @@ export class PlaygroundWorld {
   private raceTrackIsland!: RaceTrackIsland;
   private skyCockatielIsland!: SkyCockatielIsland;
   private skyBudgieIsland!: SkyBudgieIsland;
+  private monsterIsland!: MonsterIsland;
   private meteorShower!: MeteorShower;
   private weatherSystem!: WeatherSystem;
   private petFollowers!: PetFollowers;
@@ -477,6 +479,20 @@ export class PlaygroundWorld {
     });
     this.seats.push(...this.skyBudgieIsland.seats);
 
+    // Connect North of Island 6 (Egypt) -> Ground Monster Island (6 Animated Monsters & Haunted Castle!)
+    this.monsterIsland = new MonsterIsland(
+      this.world,
+      this.scene,
+      this.audio,
+      {
+        addStaticBox: this.addStaticBox.bind(this),
+        addHollowBuilding: this.addHollowBuilding.bind(this),
+        spawnProp: this.spawnProp.bind(this)
+      },
+      this.spawnConfetti.bind(this),
+      (msg) => this.onDinoBattleMessage?.(msg)
+    );
+
     // Map-wide fiery Meteor Shower across the entire sky!
     this.meteorShower = new MeteorShower(this.scene, this.audio);
 
@@ -530,7 +546,9 @@ export class PlaygroundWorld {
   }
 
   public tryHitCaveCreature(charPos: THREE.Vector3): { label: string; reward: number } | null {
-    return this.miningCaveIsland ? this.miningCaveIsland.tryHitCaveCreature(charPos) : null;
+    const caveHit = this.miningCaveIsland ? this.miningCaveIsland.tryHitCaveCreature(charPos) : null;
+    if (caveHit) return caveHit;
+    return this.monsterIsland ? this.monsterIsland.tryHitMonster(charPos) : null;
   }
 
   public tryFishAt(charPos: THREE.Vector3, facingYaw: number): number | null {
@@ -635,6 +653,7 @@ export class PlaygroundWorld {
     if (x >= 108.5 && x <= 163.5 && z < -24.6) return 'zoo';
     if (x >= 59.5 && x <= 104.5 && z < -24.6) return 'fishinglake';
     if (x >= 173.5 && x <= 274.5 && z < -24.6) return 'dinopark';
+    if (x >= 307.5 && x <= 372.5 && z < -24.6) return 'monsters';
     if (x >= 45.5 && x <= 90.5 && z > 24.6) return 'highway';
     if (x >= 24.5 && x < 45.5 && z >= 24.6 && z <= 46.0) return 'gasstation';
     if (x < -24.8 && Math.abs(z) < 11.0) return 'pool';
@@ -2738,6 +2757,9 @@ export class PlaygroundWorld {
     }
     if (this.skyBudgieIsland) {
       this.skyBudgieIsland.update(dt);
+    }
+    if (this.monsterIsland) {
+      this.monsterIsland.update(dt, character);
     }
     if (this.meteorShower) {
       this.meteorShower.update(dt, character);

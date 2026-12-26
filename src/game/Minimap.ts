@@ -64,6 +64,8 @@ export class Minimap {
     { x: 136, z: -65, w: 54, h: 64, color: '#65a30d', label: '🦒' },    // Zoo Island (+ Elephant!)
     { x: 192, z: -30, w: 7, h: 10, color: '#78350f' },                   // Jurassic Park Gate Bridge
     { x: 224, z: -75, w: 100, h: 80, color: '#3f6212', label: '🚇' },   // Giant Dino Park & Metro!
+    { x: 324, z: -29, w: 7, h: 8, color: '#4c1d95' },                    // Monster Island Bridge
+    { x: 340, z: -63, w: 64, h: 60, color: '#4c1d95', label: '👾' },    // Ground Monster Island!
 
     // Main 7 Islands
     { x: 0, z: 0, w: 50, h: 50, color: '#6fd056', label: '🏝️' },        // Island 1 Plaza
