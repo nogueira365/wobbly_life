@@ -61,18 +61,18 @@ export class MeteorShower {
     private readonly audio: AudioManager
   ) {}
 
-  private spawnMeteor(nearPlayerPos?: THREE.Vector3): void {
-    // Choose an impact spot either across the whole map or within dramatic viewing range of the player!
+  private spawnMeteor(_nearPlayerPos?: THREE.Vector3): void {
+    // Meteors ONLY fall inside the Dinosaur areas (Dino Island & Giant Dino Park)!
     let landX: number;
     let landZ: number;
-    if (nearPlayerPos && Math.random() < 0.72) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 8 + Math.random() * 44;
-      landX = THREE.MathUtils.clamp(nearPlayerPos.x + Math.cos(angle) * dist, -52, 440);
-      landZ = THREE.MathUtils.clamp(nearPlayerPos.z + Math.sin(angle) * dist, -52, 58);
+    if (Math.random() < 0.5) {
+      // Island 4: Dino Island (x: 181..227, z: -23..23)
+      landX = 181 + Math.random() * 46;
+      landZ = -23 + Math.random() * 46;
     } else {
-      landX = -50 + Math.random() * 490;
-      landZ = -50 + Math.random() * 105;
+      // Giant Dino Park North of Island 4 (x: 178..270, z: -112..-38)
+      landX = 178 + Math.random() * 92;
+      landZ = -112 + Math.random() * 74;
     }
 
     const startHeight = 58 + Math.random() * 26;

@@ -72,6 +72,7 @@ export type IslandZone =
   | 'shops'
   | 'gasstation'
   | 'racetrack'
+  | 'skycockatiels'
   | 'space'
   | 'moon'
   | 'mars'

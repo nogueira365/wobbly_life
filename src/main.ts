@@ -911,6 +911,10 @@ async function bootstrap() {
         zoneIconEl.textContent = '🌌';
         zoneNameEl.textContent = 'Espaço Sideral';
         showToast('🌌 Você entrou no Espaço Sideral!');
+      } else if (zone === 'skycockatiels') {
+        zoneIconEl.textContent = '🦜';
+        zoneNameEl.textContent = 'Ilha no Céu das 30 Calopsitas';
+        showToast('☁️🦜 Bem-vindo à Ilha no Céu com 30 Calopsitas, 2 Poltronas e 1 Planta!');
       } else if (zone === 'mansion') {
         zoneIconEl.textContent = '🏰';
         zoneNameEl.textContent = 'Sua Mansão Gigante & Porsche';

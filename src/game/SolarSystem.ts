@@ -248,7 +248,11 @@ export class SolarSystem {
         this.rocketPos.addScaledVector(this.rocketVel, dt);
         this.rocketPos.y = THREE.MathUtils.clamp(this.rocketPos.y, 0.35, 165);
 
-        // Keep rocket smoothly resting on top of any walkable planet when descending onto it!
+        // Keep rocket smoothly resting on top of Sky Cockatiel Island (y = 44m) or any walkable planet!
+        if (Math.abs(this.rocketPos.x) < 13.5 && Math.abs(this.rocketPos.z) < 13.5 && this.rocketPos.y < 44.3 && this.rocketPos.y > 41.0) {
+          this.rocketPos.y = 44.35;
+          if (this.rocketVel.y < 0) this.rocketVel.y = 0;
+        }
         for (const p of this.planets) {
           const distXZ = Math.hypot(this.rocketPos.x - p.center.x, this.rocketPos.z - p.center.z);
           if (
@@ -422,7 +426,11 @@ export class SolarSystem {
         this.flyCarPos.addScaledVector(this.flyCarVel, dt);
         this.flyCarPos.y = THREE.MathUtils.clamp(this.flyCarPos.y, 0.0, 165);
 
-        // Land cleanly on top of any walkable planet in the Solar System!
+        // Land cleanly on top of Sky Cockatiel Island (y = 44m) or any walkable planet in the Solar System!
+        if (Math.abs(this.flyCarPos.x) < 13.5 && Math.abs(this.flyCarPos.z) < 13.5 && this.flyCarPos.y < 44.2 && this.flyCarPos.y > 41.0) {
+          this.flyCarPos.y = 44.05;
+          if (this.flyCarVel.y < 0) this.flyCarVel.y = 0;
+        }
         for (const p of this.planets) {
           const distXZ = Math.hypot(this.flyCarPos.x - p.center.x, this.flyCarPos.z - p.center.z);
           if (
