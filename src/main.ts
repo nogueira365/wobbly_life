@@ -186,6 +186,9 @@ async function bootstrap() {
   function setDrawerOpen(open: boolean): void {
     isDrawerOpen = open;
     drawer.classList.toggle('hidden', !open);
+    if (isTouchDevice && touchControlsEl) {
+      touchControlsEl.classList.toggle('hidden', open);
+    }
     if (open) {
       camController.exitLock();
     } else if (isPlaying && !isTouchDevice) {
@@ -278,7 +281,11 @@ async function bootstrap() {
     canvas.addEventListener(
       'touchstart',
       (e) => {
-        if (!isPlaying || isDrawerOpen) return;
+        if (!isPlaying) return;
+        if (isDrawerOpen) {
+          setDrawerOpen(false);
+          return;
+        }
         e.preventDefault();
         audio.unlock();
         if (lookTouchId === null && e.changedTouches.length > 0) {

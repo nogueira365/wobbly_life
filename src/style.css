@@ -674,45 +674,66 @@ kbd {
 .drawer {
   position: fixed;
   top: 50%;
-  right: 22px;
+  right: 18px;
   transform: translateY(-50%);
-  z-index: 25;
-  width: 310px;
+  z-index: 60;
+  width: min(330px, 90vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   background: var(--panel);
   border: 4px solid #ffffff;
   border-radius: 24px;
-  padding: 20px;
+  padding: 0 18px 16px;
   box-shadow: var(--shadow);
   pointer-events: auto;
   animation: popIn 0.2s ease;
 }
 
 .drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--panel);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  padding: 14px 0 10px;
+  margin-bottom: 10px;
+  border-bottom: 2px solid #e2e8f0;
 }
 
 .drawer-header h2 {
   font-family: 'Fredoka', sans-serif;
-  font-size: 21px;
+  font-size: 20px;
   color: var(--ink);
 }
 
 .icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border: none;
-  border-radius: 10px;
-  background: #e2e8f0;
-  color: var(--ink);
+  border-radius: 12px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 18px;
   font-weight: 800;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .icon-btn:hover {
-  background: #cbd5e1;
+  background: #dc2626;
+}
+
+.drawer-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--panel);
+  padding-top: 10px;
+  border-top: 2px solid #e2e8f0;
 }
 
 .drawer-section {
