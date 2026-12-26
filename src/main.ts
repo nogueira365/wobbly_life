@@ -186,6 +186,9 @@ async function bootstrap() {
   function setDrawerOpen(open: boolean): void {
     isDrawerOpen = open;
     drawer.classList.toggle('hidden', !open);
+    if (isPlaying) {
+      hud.classList.toggle('hidden', open);
+    }
     if (isTouchDevice && touchControlsEl) {
       touchControlsEl.classList.toggle('hidden', open);
     }

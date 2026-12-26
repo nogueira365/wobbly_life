@@ -676,8 +676,8 @@ kbd {
   top: 50%;
   right: 18px;
   transform: translateY(-50%);
-  z-index: 60;
-  width: min(330px, 90vw);
+  z-index: 9999;
+  width: min(350px, 92vw);
   max-height: 86vh;
   overflow-y: auto;
   touch-action: pan-y;
@@ -689,6 +689,12 @@ kbd {
   box-shadow: var(--shadow);
   pointer-events: auto;
   animation: popIn 0.2s ease;
+}
+
+body.is-touch .drawer {
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -50%);
 }
 
 .drawer-header {
