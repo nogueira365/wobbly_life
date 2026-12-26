@@ -677,18 +677,16 @@ kbd {
   right: 18px;
   transform: translateY(-50%);
   z-index: 9999;
-  width: min(350px, 92vw);
+  width: min(360px, 92vw);
   max-height: 86vh;
-  overflow-y: auto;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
   background: var(--panel);
   border: 4px solid #ffffff;
   border-radius: 24px;
-  padding: 0 18px 16px;
+  padding: 14px 18px;
   box-shadow: var(--shadow);
   pointer-events: auto;
-  animation: popIn 0.2s ease;
 }
 
 body.is-touch .drawer {
@@ -698,16 +696,22 @@ body.is-touch .drawer {
 }
 
 .drawer-header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--panel);
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 0 10px;
+  padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 2px solid #e2e8f0;
+}
+
+.drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
 }
 
 .drawer-header h2 {
@@ -717,13 +721,13 @@ body.is-touch .drawer {
 }
 
 .icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: 12px;
   background: #ef4444;
   color: #ffffff;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
   cursor: pointer;
   flex-shrink: 0;
@@ -734,11 +738,9 @@ body.is-touch .drawer {
 }
 
 .drawer-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  background: var(--panel);
+  flex-shrink: 0;
   padding-top: 10px;
+  margin-top: 8px;
   border-top: 2px solid #e2e8f0;
 }
 

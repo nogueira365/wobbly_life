@@ -678,8 +678,15 @@ async function bootstrap() {
     character.resetToSpawn();
     showToast('🔄 Playground reiniciado!');
   });
-  drawerClose.addEventListener('click', () => setDrawerOpen(false));
-  drawerResume.addEventListener('click', () => setDrawerOpen(false));
+  const closeDrawerHandler = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDrawerOpen(false);
+  };
+  drawerClose.addEventListener('click', closeDrawerHandler);
+  drawerClose.addEventListener('touchend', closeDrawerHandler, { passive: false });
+  drawerResume.addEventListener('click', closeDrawerHandler);
+  drawerResume.addEventListener('touchend', closeDrawerHandler, { passive: false });
 
   // Build color swatches
   WOBBLY_COLORS.forEach((c, idx) => {
