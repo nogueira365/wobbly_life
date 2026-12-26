@@ -155,6 +155,7 @@ export class PlaygroundWorld {
     this.buildSpinnerObstacle();
     this.buildRampPlatform();
     this.buildBasketballHoop();
+    this.buildGiantGlasses();
     this.spawnInitialProps();
 
     // Connect Island 1 to Island 2 (Suspension Bridge + Wobbly Bistrô + Amusement Park!)
@@ -2366,6 +2367,104 @@ export class PlaygroundWorld {
         }
       }
     }
+  }
+
+  private buildGiantGlasses(): void {
+    // Giant 11m-wide Iconic 3D Sunglasses Monument on Island 1 Plaza (-8.5, 0, 14.5)!
+    const gx = -8.5;
+    const gz = 14.5;
+    const rotY = 0.35;
+
+    const group = new THREE.Group();
+    group.position.set(gx, 0, gz);
+    group.rotation.y = rotY;
+
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.22,
+      metalness: 0.45
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      roughness: 0.25,
+      metalness: 0.72
+    });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: '#06b6d4',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.35,
+      roughness: 0.08,
+      metalness: 0.55,
+      transparent: true,
+      opacity: 0.62
+    });
+
+    // Left & Right Giant Aviator Frames + Tinted Reflective Lenses!
+    for (const side of [-1, 1]) {
+      const lx = side * 2.75;
+      const ly = 2.35;
+
+      const frameRing = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.28, 12, 32), frameMat);
+      frameRing.position.set(lx, ly, 0);
+      frameRing.castShadow = true;
+
+      const goldRim = new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.09, 8, 28), goldMat);
+      goldRim.position.set(lx, ly, 0.08);
+
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.14, 28), lensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(lx, ly, 0);
+
+      const glare = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 2.5, 0.18),
+        new THREE.MeshStandardMaterial({
+          color: '#ffffff',
+          transparent: true,
+          opacity: 0.42
+        })
+      );
+      glare.position.set(lx - 0.55, ly + 0.15, 0.02);
+      glare.rotation.z = -0.55;
+
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.45), goldMat);
+      hinge.position.set(side * 4.85, 3.15, -0.15);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 7.6), frameMat);
+      arm.position.set(side * 4.95, 2.35, -3.95);
+      arm.rotation.x = -0.22;
+      arm.castShadow = true;
+
+      const earTip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.45, 0.38), goldMat);
+      earTip.position.set(side * 4.95, 0.72, -7.65);
+      earTip.rotation.x = 0.28;
+
+      group.add(frameRing, goldRim, lens, glare, hinge, arm, earTip);
+    }
+
+    // Double Metallic Gold Nose Bridge connecting both lenses!
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.4, 10), goldMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 3.65, 0);
+    const noseBridge = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.15, 8, 16, Math.PI), goldMat);
+    noseBridge.position.set(0, 2.45, 0);
+    group.add(topBar, noseBridge);
+
+    this.scene.add(group);
+
+    // Sittable Seat right on the Giant Glasses Bridge (C / tablet button)!
+    this.seats.push({
+      id: 'giant-glasses-seat',
+      kind: 'stool',
+      label: 'Óculos Gigante 🕶️',
+      actionHint: 'Sentado nos Óculos Gigantes estilosos! | C ou Espaço: Descer',
+      maxInteractDist: 4.5,
+      dismountBoost: 5.5,
+      getPose: (outPos, outQuat, outVel) => {
+        outPos.set(gx, 3.35, gz);
+        outQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+        outVel.set(0, 0, 0);
+      }
+    });
   }
 
   private spawnInitialProps(): void {

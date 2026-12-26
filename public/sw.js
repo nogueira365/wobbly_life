@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wobbly-playground-v6';
+const CACHE_NAME = 'wobbly-playground-v7';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
